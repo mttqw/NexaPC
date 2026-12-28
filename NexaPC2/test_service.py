@@ -291,6 +291,10 @@ def test_update_versions_and_download(service, tmp_path, monkeypatch):
     assert updates.release(dict(data,prerelease=True),"0.6.9") is None
     info=updates.release(data,"0.6.9")
     assert info["notes"]=="- Faster"
+    assert "Русского" in updates.localized_notes(info, False)
+    bilingual = updates.release(dict(data, body=data["body"] + "\n<!-- nexa:ru\n- Быстрее\n-->"),"0.6.9")
+    assert updates.localized_notes(bilingual, False) == "- Быстрее"
+    assert updates.localized_notes(bilingual, True) == "- Faster"
     monkeypatch.setattr(updates,"fetch",lambda url:io.BytesIO(content))
     progress=[]
     path=updates.download(info,tmp_path,progress.append)
@@ -329,3 +333,16 @@ def test_update_postpone_and_skip(service,monkeypatch):
     service.sessions.pids={"rust":123}
     service.render()
     assert not service.prompted
+
+
+def test_scan_uses_inline_status(service, monkeypatch):
+    from modules.cleaner import Report, GROUPS
+    events = []
+    monkeypatch.setitem(service.note.__globals__, "send", lambda **kw: events.append(kw))
+    results = {key: Report(1024) for key in GROUPS}
+    next(iter(results.values())).skipped = 1
+    service.job("storage", "scan", lambda: results, service.page(0).scanned)
+    finish, args = service.events.get(timeout=3)
+    finish(*args)
+    assert service.status.startswith("*")
+    assert not any("notice" in event for event in events)

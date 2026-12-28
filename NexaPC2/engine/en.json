@@ -441,5 +441,6 @@
   "Обновление доступно после выхода из игры": "Update available after the game closes",
   "Доступно обновление. Откройте NexaPC": "Update available. Open NexaPC to review it.",
   "Загрузка обновления…": "Downloading update…",
-  "Ошибка загрузки или проверки обновления": "Download or verification failed"
+  "Ошибка загрузки или проверки обновления": "Download or verification failed",
+  "* Часть файлов недоступна или является ссылками": "* Some files were inaccessible or were links."
 }

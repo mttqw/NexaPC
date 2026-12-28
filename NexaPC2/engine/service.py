@@ -156,7 +156,7 @@ class Service:
         if not manual and time.time()<self.settings.get("update_after",0):
             return
         self.prompted = True
-        send(update=self.offer["number"],notes=self.offer["notes"])
+        send(update=self.offer["number"],notes=updates.localized_notes(self.offer,language.english))
         if self.hidden:
             self.note("Доступно обновление. Откройте NexaPC",notify=True)
 
@@ -389,6 +389,9 @@ class Service:
             return self.note("Операция уже выполняется")
         self.jobs[key] = message
         interactive = key not in {"update","startup","clips","processes","cs2-maps","wot-maps","battle-log","video-info","shutdown"}
+        # Storage scans already report totals and skipped files in the page.
+        if key == "storage" and done == self.page(0).scanned:
+            interactive = False
         self.note(message)
         def finish(ok,result):
             self.jobs.pop(key,None)
@@ -550,6 +553,8 @@ class Service:
             enabled=not language.english
             self.persist(language="en" if enabled else "ru")
             language.english=enabled
+            if self.prompted and not self.installing:
+                send(update=self.offer["number"], notes=updates.localized_notes(self.offer,enabled))
             self.last_frame=None
             self.help_panel.topic=None
             if self.help_open:self.help_panel.show(self.current)

@@ -146,11 +146,12 @@ fn title_drag_and_reveal() {
     };
     assert!(energy(&mid, 575) < energy(&end, 575));
     assert_eq!(energy(&mid, 110), energy(&end, 110));
-    ui.set_release_version("0.6.2".into());
-    ui.set_release_notes(
-        "A new stable release is available.\n\n- Updated game profiles\n- Improved sidebar layout"
-            .into(),
-    );
+    ui.set_release_version("0.6.4".into());
+    ui.set_release_notes(if english {
+        "Updated game profiles\nImproved sidebar layout".into()
+    } else {
+        "Обновлены профили игр\nУлучшено боковое меню".into()
+    });
     let update_preview = frame(1551);
     ui.set_release_version("".into());
     notice(&ui, "Ускорение включено", false);

@@ -87,9 +87,8 @@ component QuickCard inherits Rectangle {
     in property <string> detail;
     in property <string> glyph;
     in property <[string]> tags;
-    in property <bool> selected;
     callback hit;
-    property <bool> active:touch.has-hover || selected;
+    property <bool> active:touch.has-hover;
     border-radius:16px; border-color:active ? Theme.ink : Theme.edge; border-width:active ? 1.5px : 1px;
     background:active ? (Theme.dark ? #18191e : #fff) : Theme.card;
     drop-shadow-blur:active && Theme.dark ? 18px : 0px; drop-shadow-color:#ffffff21;
@@ -126,7 +125,7 @@ component Home inherits Rectangle {
     Label {x:32px; y:root.top-size - 38px; height:23px; text:(Theme.english ? "Quick access" : "Быстрый доступ"); font-size:16px; font-weight:600;}
     row:=HorizontalLayout {x:32px; y:root.top-size; width:root.width - 64px; height:clamp(root.height * 0.29,156px,200px); spacing:16px;
         QuickCard {title:(Theme.english ? "Game Booster" : "Игровой бустер"); detail:(Theme.english ? "Choose background apps and a power plan" : "Выберите фоновые процессы и режим питания");
-            tags:[(Theme.english ? "Game priority" : "Приоритет игр"),(Theme.english ? "RAM" : "ОЗУ"),"CPU"]; glyph:"boost"; selected:true; hit=>{root.go(2);}}
+            tags:[(Theme.english ? "Game priority" : "Приоритет игр"),(Theme.english ? "RAM" : "ОЗУ"),"CPU"]; glyph:"boost"; hit=>{root.go(2);}}
         QuickCard {title:(Theme.english ? "Cleanup & SSD" : "Очистка и SSD"); detail:(Theme.english ? "Free up space or move game files" : "Освободите место или перенесите кэш игр");
             tags:[(Theme.english ? "Drive C:" : "Диск C:"),(Theme.english ? "Game cache" : "Кэш игр"),(Theme.english ? "Move" : "Перенос")]; glyph:"ssd"; hit=>{root.go(0);}}
     }

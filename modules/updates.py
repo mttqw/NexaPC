@@ -41,6 +41,16 @@ def fetch(url):
     return build_opener(GitHubRedirect()).open(req, timeout=15)
 
 
+def localized_notes(info, english):
+    text = info.get("notes" if english else "notes_ru", "")
+    if text:
+        return text
+    if not english and info["number"] == "0.6.2":
+        return "«Открыть NexaPC» теперь первым пунктом в трее. Бустер расположен под ним, а выход — внизу."
+    return ("Release notes are available on GitHub." if english else
+            "Подробности обновления доступны на GitHub. Русского описания пока нет.")
+
+
 def release(data, current):
     tag = data["tag_name"]
     if data.get("draft") or data.get("prerelease") or version(tag) <= version(current):
@@ -58,14 +68,18 @@ def release(data, current):
                 or not 0 < asset["size"] <= MAX_SIZE):
             continue
         lines = []
-        for line in (data.get("body") or "").splitlines():
+        body = data.get("body") or ""
+        # Keep GitHub's public release notes in English with an optional Russian block.
+        russian = re.search(r"<!--\s*nexa:ru\s+(.*?)-->", body, re.S | re.I)
+        notes_ru = russian[1].strip()[:4000] if russian else ""
+        for line in re.sub(r"<!--.*?-->", "", body, flags=re.S).splitlines():
             text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line.strip())
             if lines and text.startswith("#"):
                 break
             if not text or text.startswith(("#", "<", "!", "http")):
                 continue
             lines.append(text.replace("**", "").replace("`", ""))
-        return dict(number=number, notes="\n".join(lines)[:4000], url=url,
+        return dict(number=number, notes_ru=notes_ru, notes="\n".join(lines)[:4000], url=url,
                     digest=digest[7:], size=asset["size"])
     raise ValueError("No verified Windows release")
 
