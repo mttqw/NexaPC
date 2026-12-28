@@ -58,6 +58,7 @@ class Service:
         self.settings_path = data/"settings.json"
         self.settings = read_json(self.settings_path,{})
         language.english=self.settings.get("language")=="en"
+        language.ukrainian=self.settings.get("language")=="uk"
         self.dark = self.settings.get("theme") != "light"
         self.clear_standby = t.BooleanVar(value=self.settings.get("clear_standby",False))
         self.mover = Mover(data)
@@ -158,7 +159,7 @@ class Service:
         if not manual and time.time()<self.settings.get("update_after",0):
             return
         self.prompted = True
-        send(update=self.offer["number"],notes=updates.localized_notes(self.offer,language.english))
+        send(update=self.offer["number"],notes=updates.localized_notes(self.offer,language.english,language.ukrainian))
         if self.hidden:
             self.note("Доступно обновление. Откройте NexaPC",notify=True)
 
@@ -555,11 +556,13 @@ class Service:
             send(sound=enabled)
             self.note("Звук уведомлений включён" if enabled else "Звук уведомлений выключен",notify=True)
         elif name=="language":
-            enabled=not language.english
-            self.persist(language="en" if enabled else "ru")
-            language.english=enabled
+            locale = "ru" if language.ukrainian else "uk" if language.english else "en"
+            self.persist(language=locale)
+            language.english = locale == "en"
+            language.ukrainian = locale == "uk"
+            send(english=language.english,ukrainian=language.ukrainian)
             if self.prompted and not self.installing:
-                send(update=self.offer["number"], notes=updates.localized_notes(self.offer,enabled))
+                send(update=self.offer["number"], notes=updates.localized_notes(self.offer,language.english,language.ukrainian))
             self.last_frame=None
             self.help_panel.topic=None
             if self.help_open:self.help_panel.show(self.current)
@@ -615,7 +618,7 @@ class Service:
             self.last_frame=frame
             self.last_token=token
             self.reset_scroll=False
-        state=dict(english=language.english,sound=self.settings.get("notification_sound",True),status=self.status,problem=self.problem,auto=self.automatic,busy=bool(self.jobs),
+        state=dict(english=language.english,ukrainian=language.ukrainian,sound=self.settings.get("notification_sound",True),status=self.status,problem=self.problem,auto=self.automatic,busy=bool(self.jobs),
                    boost="…" if "boost" in self.jobs else ("Частично" if self.booster.state.get("mode")=="partial"
                    else "Вкл") if self.booster.active else "Выкл")
         if state!=self.last_state:

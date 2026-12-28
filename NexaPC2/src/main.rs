@@ -558,6 +558,10 @@ impl Renderer {
             ui.global::<Theme>().set_english(en);
             self.desktop.window.global::<Theme>().set_english(en);
         }
+        if let Some(uk) = v["ukrainian"].as_bool() {
+            ui.global::<Theme>().set_ukrainian(uk);
+            self.desktop.window.global::<Theme>().set_ukrainian(uk);
+        }
         if let Some(enabled) = v["sound"].as_bool() {
             ui.set_sound(enabled);
         }
@@ -588,6 +592,9 @@ impl Renderer {
                     self.panel
                         .global::<Theme>()
                         .set_english(ui.global::<Theme>().get_english());
+                    self.panel
+                        .global::<Theme>()
+                        .set_ukrainian(ui.global::<Theme>().get_ukrainian());
                     self.panel.set_boost(ui.get_boost());
                     self.panel.set_sound(ui.get_sound());
                     self.panel.set_recording(v["recording"] == true);

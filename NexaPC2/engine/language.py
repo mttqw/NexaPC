@@ -1,9 +1,12 @@
 import re,json
 from importlib.resources import files
 english=False
+ukrainian=False
+uk_words=json.loads(files("panels").joinpath("uk.json").read_text(encoding="utf8"))
 words=json.loads(files("panels").joinpath("en.json").read_text(encoding="utf8"))
 def tr(text):
-    if not english or not isinstance(text,str):return text
+    if not (english or ukrainian) or not isinstance(text,str):return text
+    if ukrainian and text in uk_words:return uk_words[text]
     if text in words:return words[text]
     if not re.search("[а-яА-Я]",text):return text
     if "\n" in text:return "\n".join(tr(s) for s in text.split("\n"))

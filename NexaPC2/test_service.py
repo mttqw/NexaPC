@@ -188,7 +188,11 @@ def test_languages(service):
     assert service.page(0).limit.get()=="15 ГБ"
     service.command({"op":"language"})
     service.render()
-    assert not language.english
+    assert language.ukrainian and service.settings["language"]=="uk"
+    assert any(r["text"]=="Сканувати" for r in service.last_frame[1])
+    service.command({"op":"language"})
+    service.render()
+    assert not language.english and not language.ukrainian
     assert any(r["text"]=="Сканировать" for r in service.last_frame[1])
 
 def test_mouse_session(service):

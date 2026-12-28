@@ -52,6 +52,7 @@ fn title_drag_and_reveal() {
     ui.set_version(version.into());
     ui.set_meters(meters(&json!({"disks":[["52.4 ГБ",0.43],["218.3 ГБ",0.27]],"ram":61,"cpu":24,"nexa":{"io":4,"ram":112,"cpu":0.4}})));
     let english = std::env::var_os("NEXA_EN_PREVIEW").is_some();
+    ui.global::<Theme>().set_ukrainian(std::env::var_os("NEXA_UK_PREVIEW").is_some());
     if english {
         ui.global::<Theme>().set_english(true);
         ui.set_meters(meters(&json!({"english":true,"disks":[["52.4 GB",0.43],["218.3 GB",0.27]],"ram":61,"cpu":24,"nexa":{"io":4,"ram":112,"cpu":0.4}})));
@@ -154,7 +155,15 @@ fn title_drag_and_reveal() {
     });
     let update_preview = frame(1551);
     ui.set_release_version("".into());
-    notice(&ui, "Ускорение включено", false);
+    notice(
+        &ui,
+        if english {
+            "Boost enabled"
+        } else {
+            "Ускорение включено"
+        },
+        false,
+    );
     assert!(ui.get_alert_shown());
     frame(1560);
     frame(1630);

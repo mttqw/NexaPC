@@ -41,7 +41,9 @@ def fetch(url):
     return build_opener(GitHubRedirect()).open(req, timeout=15)
 
 
-def localized_notes(info, english):
+def localized_notes(info, english, ukrainian=False):
+    if ukrainian:
+        return info.get("notes_uk") or "Переклад опису поки недоступний. Подробиці оновлення є на GitHub."
     text = info.get("notes" if english else "notes_ru", "")
     if text:
         return text
@@ -72,6 +74,8 @@ def release(data, current):
         # Keep GitHub's public release notes in English with an optional Russian block.
         russian = re.search(r"<!--\s*nexa:ru\s+(.*?)-->", body, re.S | re.I)
         notes_ru = "\n".join(line.strip() for line in russian[1].splitlines() if re.search("[А-Яа-яЁё]",line))[:4000] if russian else ""
+        ukrainian = re.search(r"<!--\s*nexa:uk\s+(.*?)-->",body,re.S | re.I)
+        notes_uk = ukrainian[1].strip()[:4000] if ukrainian else ""
         for line in re.sub(r"<!--.*?-->", "", body, flags=re.S).splitlines():
             text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line.strip())
             if lines and text.startswith("#") and not re.search("[А-Яа-яЁё]",text):
@@ -83,7 +87,7 @@ def release(data, current):
                     notes_ru = (notes_ru + "\n" + text).strip()[:4000]
                 continue
             lines.append(text.replace("**", "").replace("`", ""))
-        return dict(number=number, notes_ru=notes_ru, notes="\n".join(lines)[:4000], url=url,
+        return dict(number=number, notes_ru=notes_ru, notes_uk=notes_uk, notes="\n".join(lines)[:4000], url=url,
                     digest=digest[7:], size=asset["size"])
     raise ValueError("No verified Windows release")
 

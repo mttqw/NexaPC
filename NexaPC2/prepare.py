@@ -85,6 +85,7 @@ def main():
     # Source-only zip keeps the renderer independent of the original CustomTkinter runtime.
     with ZipFile(BASE / "engine.pyz","w",ZIP_DEFLATED) as pkg:
         pkg.write(BASE/"engine/en.json","panels/en.json")
+        pkg.write(BASE/"engine/uk.json","panels/uk.json")
         emit_lang=read(BASE/"engine/language.py")
         pkg.writestr("language.py",emit_lang)
         pkg.write(BASE/"engine/catalog.json","panels/catalog.json")
@@ -116,7 +117,7 @@ def main():
             src = src.replace("ctk.CTkTextbox(", "t.textbox(")
             src = src.replace('        self.bind("<Configure>", self.resize_maps, add="+")','')
             if f.name=="help_panel.py":
-                src=src.replace("            for i, (key, name, title, body)", "            import language\n            if language.english: topics=[(None,'',*item) for item in language.HELP[index]]\n            for i, (key, name, title, body)")
+                src=src.replace("            for i, (key, name, title, body)", "            import language\n            if language.english or language.ukrainian: topics=[(None,'',*item) for item in language.HELP[index]]\n            for i, (key, name, title, body)")
             emit("panels/"+f.name, src)
         emit("panels/base.py",read(BASE/"engine/base.py")+"\n"+methods("views/base.py","Page","card","row","opened").replace(
             "    def row(","    @staticmethod\n    def row("))

@@ -2,6 +2,7 @@ import { ListView } from "std-widgets.slint";
 export global Theme {
     in-out property <bool> dark:true;
     in-out property <bool> english:false;
+    in-out property <bool> ukrainian:false;
     in-out property <bool> motion:true;
     out property <color> bg:dark ? #0a0a0c : #f6f6f7;
     out property <color> card:dark ? #121316 : #fff;
@@ -54,7 +55,7 @@ component Banner inherits Rectangle {
     }
     Label { x:70px; y:14px; height:20px; text:"NexaPC"; font-weight:700; font-size:15px; }
     Rectangle { x:136px; y:16px; width:8px; height:8px; border-radius:4px; background:root.failed ? #ef5252 : #38ce97; }
-    Label { x:151px; y:14px; height:18px; text:root.failed ? (Theme.english ? "Error" : "Ошибка") : (Theme.english ? "Done" : "Готово"); font-size:12px; color:Theme.soft; }
+    Label { x:151px; y:14px; height:18px; text:root.failed ? (Theme.ukrainian ? "Помилка" : Theme.english ? "Error" : "Ошибка") : (Theme.ukrainian ? "Готово" : Theme.english ? "Done" : "Готово"); font-size:12px; color:Theme.soft; }
     out property <length> fit-height:clamp(body-text.preferred-height + 54px,72px,216px);
     body-text:=Label { x:70px; y:37px; height:root.height - 51px; width:297px; vertical-alignment:top;
         text:root.message; wrap:word-wrap; overflow:elide; color:Theme.ink; font-size:14px; }
@@ -122,21 +123,21 @@ component Home inherits Rectangle {
         background:@linear-gradient(90deg, Theme.bg 0%,Theme.bg.with-alpha(0.92) 19%,Theme.bg.with-alpha(0.79) 40%,Theme.bg.with-alpha(0.07) 77%,Theme.bg.with-alpha(0.04) 100%);
         Rectangle {background:@linear-gradient(180deg,Theme.bg 0%,Theme.bg.with-alpha(0.18) 15%,Theme.bg.with-alpha(0) 42%,Theme.bg.with-alpha(0.64) 65%,Theme.bg 93%);}
     }
-    Label {x:32px; y:root.top-size * 0.22; height:46px; text:(Theme.english ? "Welcome to NexaPC" : "Добро пожаловать в NexaPC");
+    Label {x:32px; y:root.top-size * 0.22; height:46px; text:(Theme.ukrainian ? "Вітаємо в NexaPC" : Theme.english ? "Welcome to NexaPC" : "Добро пожаловать в NexaPC");
         font-size:root.width < 840px ? 27px : 31px; font-weight:700; letter-spacing:0px;}
     Label {x:33px; y:root.top-size * 0.22 + 53px; height:24px; font-size:14px;
-        text:(Theme.english ? "Manage games, memory and storage in one place." : "Управляйте играми, памятью и дисками из одного окна."); color:Theme.dark ? #d0d1d5 : Theme.soft;}
-    Label {x:32px; y:root.top-size - 38px; height:23px; text:(Theme.english ? "Quick access" : "Быстрый доступ"); font-size:16px; font-weight:600;}
+        text:(Theme.ukrainian ? "Керуйте іграми, пам’яттю та дисками в одному вікні." : Theme.english ? "Manage games, memory and storage in one place." : "Управляйте играми, памятью и дисками из одного окна."); color:Theme.dark ? #d0d1d5 : Theme.soft;}
+    Label {x:32px; y:root.top-size - 38px; height:23px; text:(Theme.ukrainian ? "Швидкий доступ" : Theme.english ? "Quick access" : "Быстрый доступ"); font-size:16px; font-weight:600;}
     row:=HorizontalLayout {x:32px; y:root.top-size; width:root.width - 64px; height:clamp(root.height * 0.29,156px,200px); spacing:16px;
-        QuickCard {title:(Theme.english ? "Game Booster" : "Игровой бустер"); detail:(Theme.english ? "Choose background apps and a power plan" : "Выберите фоновые процессы и режим питания");
-            tags:[(Theme.english ? "Game priority" : "Приоритет игр"),(Theme.english ? "RAM" : "ОЗУ"),"CPU"]; glyph:"boost"; hit=>{root.go(2);}}
-        QuickCard {title:(Theme.english ? "Cleanup & SSD" : "Очистка и SSD"); detail:(Theme.english ? "Free up space or move game files" : "Освободите место или перенесите кэш игр");
-            tags:[(Theme.english ? "Drive C:" : "Диск C:"),(Theme.english ? "Game cache" : "Кэш игр"),(Theme.english ? "Move" : "Перенос")]; glyph:"ssd"; hit=>{root.go(0);}}
+        QuickCard {title:(Theme.ukrainian ? "Ігровий бустер" : Theme.english ? "Game Booster" : "Игровой бустер"); detail:(Theme.ukrainian ? "Виберіть фонові процеси та план живлення" : Theme.english ? "Choose background apps and a power plan" : "Выберите фоновые процессы и режим питания");
+            tags:[(Theme.ukrainian ? "Пріоритет ігор" : Theme.english ? "Game priority" : "Приоритет игр"),(Theme.ukrainian ? "ОЗП" : Theme.english ? "RAM" : "ОЗУ"),"CPU"]; glyph:"boost"; hit=>{root.go(2);}}
+        QuickCard {title:(Theme.ukrainian ? "Очищення та SSD" : Theme.english ? "Cleanup & SSD" : "Очистка и SSD"); detail:(Theme.ukrainian ? "Звільніть місце або перенесіть кеш ігор" : Theme.english ? "Free up space or move game files" : "Освободите место или перенесите кэш игр");
+            tags:[(Theme.ukrainian ? "Диск C:" : Theme.english ? "Drive C:" : "Диск C:"),(Theme.ukrainian ? "Кеш ігор" : Theme.english ? "Game cache" : "Кэш игр"),(Theme.ukrainian ? "Перенесення" : Theme.english ? "Move" : "Перенос")]; glyph:"ssd"; hit=>{root.go(0);}}
     }
-    games:=Label {x:32px; y:row.y + row.height + 20px; height:24px; text:(Theme.english ? "My games" : "Мои игры"); font-size:16px; font-weight:600;}
+    games:=Label {x:32px; y:row.y + row.height + 20px; height:24px; text:(Theme.ukrainian ? "Мої ігри" : Theme.english ? "My games" : "Мои игры"); font-size:16px; font-weight:600;}
     Rectangle {x:32px; y:games.y + 36px; width:root.width - 64px;
         height:min(194px,root.height - self.y - 8px); border-radius:16px; background:Theme.card; border-width:1px; border-color:Theme.edge;
-        for caption[i] in [(Theme.english ? "Maps, clips and configs" : "Карты, клипы и конфиги"),(Theme.english ? "Maps, battles and replays" : "Карты, бои и повторы"),(Theme.english ? "Loading, SSD and servers" : "Загрузка, SSD и серверы")]: Rectangle {
+        for caption[i] in [(Theme.ukrainian ? "Мапи, кліпи та конфігурації" : Theme.english ? "Maps, clips and configs" : "Карты, клипы и конфиги"),(Theme.ukrainian ? "Мапи, бої та повтори" : Theme.english ? "Maps, battles and replays" : "Карты, бои и повторы"),(Theme.ukrainian ? "Завантаження, SSD і сервери" : Theme.english ? "Loading, SSD and servers" : "Загрузка, SSD и серверы")]: Rectangle {
             x:1px; y:1px + i * self.height; width:parent.width - 2px; height:(parent.height - 2px)/3;
             background:area.has-hover ? Theme.over : transparent; border-radius:14px;
             if i>0: Rectangle {x:18px; y:0; width:parent.width - 36px; height:1px; background:Theme.edge;}
@@ -215,8 +216,8 @@ component NavText inherits Rectangle {
     pure function ink(center:length) -> color {
         return abs(center - root.marker-y) < (root.step - 3px)/2 ? Theme.bg : Theme.soft;
     }
-    Label { x:14px; y:root.step + 12px; height:18px; text:(Theme.english ? "Tools" : "Инструменты"); color:root.ink(self.y + self.height/2); font-size:12px; font-weight:600; }
-    Label { x:14px; y:root.step * 5 + 46px; height:18px; text:(Theme.english ? "Games" : "Игры"); color:root.ink(self.y + self.height/2); font-size:12px; font-weight:600; }
+    Label { x:14px; y:root.step + 12px; height:18px; text:(Theme.ukrainian ? "Інструменти" : Theme.english ? "Tools" : "Инструменты"); color:root.ink(self.y + self.height/2); font-size:12px; font-weight:600; }
+    Label { x:14px; y:root.step * 5 + 46px; height:18px; text:(Theme.ukrainian ? "Ігри" : Theme.english ? "Games" : "Игры"); color:root.ink(self.y + self.height/2); font-size:12px; font-weight:600; }
     for title[i] in root.titles: Rectangle {
         y:Theme.row-offset(i,root.step); height:root.step - 3px;
         property <color> row-ink:root.ink(self.y + self.height/2);
@@ -237,7 +238,9 @@ export component TrayPanel inherits Window {
     property <int> cursor:-1;
     property <[string]> actions:["open","boost","cs2","mouse","clips","save","folder","sound","theme","exit"];
     property <[string]> icons:["home","boost","cs2","pulse","video","history","folder",root.sound ? "speaker" : "muted",Theme.dark ? "sun" : "moon","close"];
-    property <[string]> labels: Theme.english ?
+    property <[string]> labels: Theme.ukrainian ?
+        ["Відкрити NexaPC",root.enabled-boost ? "Звичайний режим" : "Увімкнути бустер","Counter-Strike 2","Відгук миші","Кліпи та запис",
+         "Зберегти повтор","Папка кліпів",root.sound ? "Вимкнути звук" : "Увімкнути звук",Theme.dark ? "Світла тема" : "Темна тема","Вийти"] : Theme.english ?
         ["Open NexaPC",root.enabled-boost ? "Restore normal mode" : "Enable booster", "Counter-Strike 2", "Mouse response", "Clips & recording",
          "Save replay","Open clips folder", root.sound ? "Mute notifications" : "Enable sound",Theme.dark ? "Light theme" : "Dark theme","Exit"] :
         ["Открыть NexaPC",root.enabled-boost ? "Обычный режим" : "Включить бустер","Counter-Strike 2","Отклик мыши","Клипы и запись",
@@ -262,7 +265,7 @@ export component TrayPanel inherits Window {
     Image {source:@image-url("logo.png");x:17px;y:13px;width:29px;height:29px;}
     Label {x:55px;y:12px;height:30px;text:"NexaPC";font-size:16px;font-weight:700;}
     Rectangle {x:166px;y:15px;width:110px;height:24px;background:Theme.over;border-radius:12px;
-        Label {horizontal-alignment:center;font-size:12px;text:(Theme.english ? "Boost  " : "Бустер  ") + root.boost;}
+        Label {horizontal-alignment:center;font-size:12px;text:(Theme.ukrainian ? "Бустер  " : Theme.english ? "Boost  " : "Бустер  ") + root.boost;}
     }
     for line in [197,309,386]: Rectangle {x:18px;width:256px;y:line*1px;height:1px;background:Theme.edge;}
     for label[i] in root.labels: Rectangle {
@@ -294,7 +297,7 @@ export component MainWindow inherits Window {
     in property <[Item]> controls;
     in property <[MeterData]> meters;
     in property <int> total-height;
-    in property <string> status:(Theme.english ? "Connecting…" : "Подключение…");
+    in property <string> status:(Theme.ukrainian ? "Підключення…" : Theme.english ? "Connecting…" : "Подключение…");
     in property <string> boost:"—";
     in property <bool> sound:true;
     in property <bool> automatic;
@@ -312,10 +315,10 @@ export component MainWindow inherits Window {
     changed view-height => { root.resized(view-width,view-height); }
     property <length> rail:222px;
     property <length> margin:26px;
-    property <[string]> titles:[(Theme.english ? "Home" : "Главная"),(Theme.english ? "Cleanup & SSD" : "Очистка и SSD"),(Theme.english ? "Mod Manager" : "Менеджер модов"),(Theme.english ? "Game Booster" : "Игровой бустер"),(Theme.english ? "Clips (NVENC)" : "Клиппер (NVENC)"),"Counter-Strike 2","World of Tanks","Rust","GitHub","GTA VI",(Theme.english ? "Compare PCs" : "Сравнение ПК"),(Theme.english ? "FPS estimator" : "Прогноз FPS"),"PUBG"];
-    property <[string]> descriptions:["",(Theme.english ? "Temporary files, folder moves and game caching" : "Временные файлы, перенос папок и кэш игр"),(Theme.english ? "Profiles, mod loadouts and rollback" : "Профили, наборы модов и откат к оригиналам"),
-        (Theme.english ? "Background apps, priority and power plans" : "Фоновые программы, питание и приоритеты"),(Theme.english ? "Instant replay, clips and trimming" : "Запись повторов, библиотека и обрезка клипов"),
-        (Theme.english ? "Maps, FPS monitor, configs and clips" : "Карты, монитор FPS, конфиги и клипы"),(Theme.english ? "Maps, battle loading and replays" : "Карты, время входа в бой и повторы"),(Theme.english ? "Loading times, cache and servers" : "Время запуска, кэш и подключение к серверам"),(Theme.english ? "Repositories and releases for PC and gaming tools" : "Репозитории и релизы инструментов для игр и Windows"),(Theme.english ? "Launchers, news and storage planner" : "Лаунчеры, новости и место для установки"),(Theme.english ? "Compare hardware using Technical City scores" : "Сравните два варианта по тестам Technical City"),(Theme.english ? "Estimated ranges for your hardware, without launching games" : "Ориентировочная частота кадров без запуска игр"),(Theme.english ? "Frame times, automatic boost and settings backups" : "Плавность кадров, автобустер и копии настроек")];
+    property <[string]> titles:[(Theme.ukrainian ? "Головна" : Theme.english ? "Home" : "Главная"),(Theme.ukrainian ? "Очищення та SSD" : Theme.english ? "Cleanup & SSD" : "Очистка и SSD"),(Theme.ukrainian ? "Менеджер модів" : Theme.english ? "Mod Manager" : "Менеджер модов"),(Theme.ukrainian ? "Ігровий бустер" : Theme.english ? "Game Booster" : "Игровой бустер"),(Theme.ukrainian ? "Кліпи (NVENC)" : Theme.english ? "Clips (NVENC)" : "Клиппер (NVENC)"),"Counter-Strike 2","World of Tanks","Rust","GitHub","GTA VI",(Theme.ukrainian ? "Порівняння ПК" : Theme.english ? "Compare PCs" : "Сравнение ПК"),(Theme.ukrainian ? "Прогноз FPS" : Theme.english ? "FPS estimator" : "Прогноз FPS"),"PUBG"];
+    property <[string]> descriptions:["",(Theme.ukrainian ? "Тимчасові файли, перенесення папок і кеш ігор" : Theme.english ? "Temporary files, folder moves and game caching" : "Временные файлы, перенос папок и кэш игр"),(Theme.ukrainian ? "Профілі, набори модів і відновлення оригіналів" : Theme.english ? "Profiles, mod loadouts and rollback" : "Профили, наборы модов и откат к оригиналам"),
+        (Theme.ukrainian ? "Фонові програми, живлення та пріоритети" : Theme.english ? "Background apps, priority and power plans" : "Фоновые программы, питание и приоритеты"),(Theme.ukrainian ? "Запис повторів, бібліотека й обрізання кліпів" : Theme.english ? "Instant replay, clips and trimming" : "Запись повторов, библиотека и обрезка клипов"),
+        (Theme.ukrainian ? "Мапи, монітор FPS, конфігурації та кліпи" : Theme.english ? "Maps, FPS monitor, configs and clips" : "Карты, монитор FPS, конфиги и клипы"),(Theme.ukrainian ? "Мапи, час входу в бій і повтори" : Theme.english ? "Maps, battle loading and replays" : "Карты, время входа в бой и повторы"),(Theme.ukrainian ? "Час запуску, кеш і підключення до серверів" : Theme.english ? "Loading times, cache and servers" : "Время запуска, кэш и подключение к серверам"),(Theme.ukrainian ? "Репозиторії та випуски інструментів для ігор і Windows" : Theme.english ? "Repositories and releases for PC and gaming tools" : "Репозитории и релизы инструментов для игр и Windows"),(Theme.ukrainian ? "Лаунчери, новини та місце для встановлення" : Theme.english ? "Launchers, news and storage planner" : "Лаунчеры, новости и место для установки"),(Theme.ukrainian ? "Порівняйте комплектуючі за оцінками Technical City" : Theme.english ? "Compare hardware using Technical City scores" : "Сравните два варианта по тестам Technical City"),(Theme.ukrainian ? "Орієнтовна частота кадрів без запуску ігор" : Theme.english ? "Estimated ranges for your hardware, without launching games" : "Ориентировочная частота кадров без запуска игр"),(Theme.ukrainian ? "Плавність кадрів, автобустер і копії налаштувань" : Theme.english ? "Frame times, automatic boost and settings backups" : "Плавность кадров, автобустер и копии настроек")];
     property <[string]> symbols:["home","ssd","mods","boost","video","cs2","wot","rust","branch","games","monitor","pulse","games"];
     property <int> picked:-1;
     property <length> menu-x;
@@ -409,7 +412,7 @@ export component MainWindow inherits Window {
     Rectangle { x:root.rail - 1px; width:1px; y:63px; height:parent.height - 78px; background:Theme.edge; }
     Image { x:19px; y:12px; width:38px; height:38px; source:@image-url("logo.png"); }
     Label { x:67px; y:9px; height:26px; text:"NexaPC"; font-size:18px; font-weight:700; }
-    Label { x:68px; y:34px; height:16px; text:(Theme.english ? "Version " : "Версия ") + root.version; color:Theme.soft; font-size:12px; }
+    Label { x:68px; y:34px; height:16px; text:(Theme.ukrainian ? "Версія " : Theme.english ? "Version " : "Версия ") + root.version; color:Theme.soft; font-size:12px; }
     TouchArea { y:5px; x:6px; height:52px; width:root.width - 304px;
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {root.chrome("grab");}
@@ -423,7 +426,7 @@ export component MainWindow inherits Window {
     Rectangle { x:root.width - 296px; y:16px; width:54px; height:30px;
         border-radius:9px; border-width:1px; border-color:Theme.edge;
         background:lang.has-hover ? Theme.over : Theme.card;
-        Label { text:Theme.english ? "RU" : "EN"; font-weight:600; horizontal-alignment:center; }
+        Label { text:Theme.ukrainian ? "RU" : Theme.english ? "UA" : "EN"; font-weight:600; horizontal-alignment:center; }
         lang:=Tap { clicked=>{root.route("language",0,"");} }
     }
     SmallButton { x:root.width - 235px; y:14px; width:38px; outline:false;
@@ -479,7 +482,7 @@ export component MainWindow inherits Window {
             Rectangle { y:0; height:1px; background:Theme.edge; }
             Rectangle { y:root.snap(5px + 7px*foot.air); height:24px;
                 Glyph { x:0; width:15px; name:"boost"; }
-                Label { x:23px; text:(Theme.english ? "Booster" : "Бустер"); font-weight:600; }
+                Label { x:23px; text:(Theme.ukrainian ? "Бустер" : Theme.english ? "Booster" : "Бустер"); font-weight:600; }
                 Rectangle { x:parent.width - self.width; width:74px; border-radius:12px; background:Theme.over;
                     Label { text:root.boost; font-size:12px; font-weight:600; horizontal-alignment:center; }
                 }
@@ -515,10 +518,10 @@ export component MainWindow inherits Window {
                     Rectangle { width:12px; height:12px; border-radius:6px; background:root.automatic ? Theme.bg : Theme.soft;
                         x:root.automatic ? 15px : 2px; animate x { duration:100ms; } }
                 }
-                Label { x:38px; text:(Theme.english ? "Start in tray" : "Автозапуск в трее"); color:Theme.soft; font-size:12px; }
+                Label { x:38px; text:(Theme.ukrainian ? "Автозапуск у треї" : Theme.english ? "Start in tray" : "Автозапуск в трее"); color:Theme.soft; font-size:12px; }
                 Tap { clicked => { root.route("auto",0,""); } }
             }
-            SmallButton { x:0; y:foot.height - 30px; width:parent.width; height:30px; title:Theme.english ? "Pin to Start" : "Закрепить в Пуск"; glyph:"plus"; hit=> {root.route("pin",0,"");} }
+            SmallButton { x:0; y:foot.height - 30px; width:parent.width; height:30px; title:Theme.ukrainian ? "Закріпити в меню «Пуск»" : Theme.english ? "Pin to Start" : "Закрепить в Пуск"; glyph:"plus"; hit=> {root.route("pin",0,"");} }
         }
     }
 
@@ -527,8 +530,8 @@ export component MainWindow inherits Window {
         if root.page>=0: Rectangle {
             Label { x:root.margin; y:12px; height:34px; text:root.titles[root.page+1]; font-size:25px; font-weight:700; }
             Label { x:root.margin; y:48px; height:21px; width:parent.width - 310px; text:root.location!="" ? root.location : root.descriptions[root.page+1]; color:Theme.soft; }
-            SmallButton { x:parent.width - root.margin - 256px; y:19px; width:133px; title:(Theme.english ? "Snipping F8" : "Ножницы F8"); glyph:"camera"; hit=>{ root.route("screenshot",0,""); } }
-            SmallButton { x:parent.width - root.margin - 115px; y:19px; width:115px; title:root.help ? (Theme.english ? "Close" : "Закрыть") : (Theme.english ? "Help  F1" : "Справка  F1");
+            SmallButton { x:parent.width - root.margin - 256px; y:19px; width:133px; title:(Theme.ukrainian ? "Ножиці F8" : Theme.english ? "Snipping F8" : "Ножницы F8"); glyph:"camera"; hit=>{ root.route("screenshot",0,""); } }
+            SmallButton { x:parent.width - root.margin - 115px; y:19px; width:115px; title:root.help ? (Theme.ukrainian ? "Закрити" : Theme.english ? "Close" : "Закрыть") : (Theme.ukrainian ? "Довідка F1" : Theme.english ? "Help  F1" : "Справка  F1");
                 glyph:root.help ? "close" : "help"; hit=>{ root.route("help",0,""); } }
         }
         body:=Flickable {
@@ -615,7 +618,7 @@ export component MainWindow inherits Window {
                 init => { query.focus(); }
                 Rectangle { x:7px; y:7px; width:parent.width - 14px; height:37px;
                     background:Theme.over; border-radius:7px; border-width:1px; border-color:Theme.soft;
-                    if query.text=="": Label { x:10px; text:(Theme.english ? "Search by model" : "Поиск по модели"); color:Theme.soft; }
+                    if query.text=="": Label { x:10px; text:(Theme.ukrainian ? "Пошук за моделлю" : Theme.english ? "Search by model" : "Поиск по модели"); color:Theme.soft; }
                     Label { x:parent.width - 61px; width:50px; horizontal-alignment:right; text:results.count; color:Theme.soft; font-size:12px; }
                     query:=TextInput {
                         x:10px; width:parent.width - 74px; height:parent.height;
@@ -626,7 +629,7 @@ export component MainWindow inherits Window {
                         key-pressed(event)=>{if event.text==Key.Escape {root.picked=-1;keys.focus();return accept;} return reject;}
                     }
                 }
-                if results.count==0: Label { text:(Theme.english ? "No results" : "Ничего не найдено"); horizontal-alignment:center; color:Theme.soft; }
+                if results.count==0: Label { text:(Theme.ukrainian ? "Нічого не знайдено" : Theme.english ? "No results" : "Ничего не найдено"); horizontal-alignment:center; color:Theme.soft; }
                 results:=ListView {
                     property <[string]> rows:picker.matches;
                     property <int> count:rows.length;
@@ -657,22 +660,22 @@ export component MainWindow inherits Window {
             width:546px; height:366px; background:Theme.card; border-color:Theme.edge; border-width:1px; border-radius:16px;
             Glyph {x:24px; y:25px; width:22px; name:"download";}
             Label {x:58px;y:18px;height:35px;font-size:20px;font-weight:700;
-                text:(Theme.english ? "Update to NexaPC " : "Обновление NexaPC ") + root.release-version;}
+                text:(Theme.ukrainian ? "Оновлення NexaPC " : Theme.english ? "Update to NexaPC " : "Обновление NexaPC ") + root.release-version;}
             Label {x:24px;y:58px;height:22px;color:Theme.soft;
-                text:(Theme.english ? "Installed " : "Установлена ") + root.version + "   ·   GitHub / mttqw";}
+                text:(Theme.ukrainian ? "Установлено " : Theme.english ? "Installed " : "Установлена ") + root.version + "   ·   GitHub / mttqw";}
             Rectangle {x:24px;y:91px;width:498px;height:1px;background:Theme.edge;}
             Flickable {x:24px; y:105px; width:498px; height:138px;
                 viewport-width:self.width; viewport-height:notes.height;
                 notes:=Text {x:0;y:0;width:492px; height:self.preferred-height; wrap:word-wrap; font-size:14px; color:Theme.ink;
-                    text:root.release-notes=="" ? (Theme.english ? "A new version is available." : "Доступна новая версия.") : root.release-notes;}
+                    text:root.release-notes=="" ? (Theme.ukrainian ? "Доступна нова версія." : Theme.english ? "A new version is available." : "Доступна новая версия.") : root.release-notes;}
             }
             Label {x:24px;y:259px;height:22px;color:Theme.soft;
-                text:root.download-progress<0 ? (Theme.english ? "NexaPC will restart. Active recording will stop." : "NexaPC перезапустится. Активная запись остановится.") :
-                (Theme.english ? "Downloading and verifying  " : "Загрузка и проверка  ") + root.download-progress + "%";}
+                text:root.download-progress<0 ? (Theme.ukrainian ? "NexaPC перезапуститься. Поточний запис зупиниться." : Theme.english ? "NexaPC will restart. Active recording will stop." : "NexaPC перезапустится. Активная запись остановится.") :
+                (Theme.ukrainian ? "Завантаження та перевірка  " : Theme.english ? "Downloading and verifying  " : "Загрузка и проверка  ") + root.download-progress + "%";}
             if root.download-progress>=0: Rectangle {x:24px;y:313px;width:498px;height:6px;border-radius:3px;background:Theme.edge;
                 Rectangle {x:0;width:parent.width*root.download-progress/100;background:Theme.ink;border-radius:3px;}}
             if root.download-progress<0: Rectangle {x:18px;y:300px;width:504px;height:40px;
-                for title[i] in (Theme.english ? ["Skip version","Remind me later","Update now"] : ["Пропустить версию","Напомнить позже","Обновить сейчас"]): Rectangle {
+                for title[i] in (Theme.ukrainian ? ["Пропустити версію","Нагадати пізніше","Оновити зараз"] : Theme.english ? ["Skip version","Remind me later","Update now"] : ["Пропустить версию","Напомнить позже","Обновить сейчас"]): Rectangle {
                     x:i*169px;width:164px;height:40px;border-radius:10px;
                     background:i==2 ? Theme.ink : hit.has-hover ? Theme.over : transparent;
                     border-width:i==1 ? 1px : 0px; border-color:Theme.edge;
