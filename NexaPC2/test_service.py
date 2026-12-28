@@ -56,7 +56,7 @@ def test_pages_help_and_sections(service):
     app=service
     for width in (726,876,1140):
         app.command(dict(op="resize",width=width,height=544))
-        for i in range(10):
+        for i in range(12):
             app.select(i)
             p=app.page(i)
             for k in getattr(p,"tabs",[None]):
@@ -170,7 +170,7 @@ def test_languages(service):
     import language
     service.command({"op":"language"})
     assert language.english and json.loads(service.settings_path.read_text(encoding="utf8"))["language"]=="en"
-    for i in range(10):
+    for i in range(12):
         service.select(i)
         page=service.page(i)
         for k in getattr(page,"tabs",[None]):
@@ -291,6 +291,9 @@ def test_update_versions_and_download(service, tmp_path, monkeypatch):
     assert updates.release(dict(data,prerelease=True),"0.6.9") is None
     info=updates.release(data,"0.6.9")
     assert info["notes"]=="- Faster"
+    mixed=updates.release(dict(data,body=data["body"]+"\n• Обновление готово\n- Faster again"),"0.6.9")
+    assert updates.localized_notes(mixed,False)=="• Обновление готово"
+    assert updates.localized_notes(mixed,True)=="- Faster\n- Faster again"
     assert "Русского" in updates.localized_notes(info, False)
     bilingual = updates.release(dict(data, body=data["body"] + "\n<!-- nexa:ru\n- Быстрее\n-->"),"0.6.9")
     assert updates.localized_notes(bilingual, False) == "- Быстрее"
@@ -346,3 +349,65 @@ def test_scan_uses_inline_status(service, monkeypatch):
     finish(*args)
     assert service.status.startswith("*")
     assert not any("notice" in event for event in events)
+
+
+def test_fps_profiles(service,monkeypatch):
+    from panels import fps
+    service.select(10)
+    page=service.page(10)
+    page.choose("cpu","AMD Ryzen 5 5600")
+    page.choose("gpu","NVIDIA GeForce RTX 4060")
+    service.render()
+    assert len(fps.GAMES)>=20
+    for game in fps.GAMES:
+        assert fps.estimate(game,12,46,"1080p")[0]>=fps.estimate(game,12,46,"2160p")[0]
+    assert fps.estimate("Rust",None,20,"1080p") is None
+    page.choose("game","Rust")
+    service.render()
+    assert any(v["text"].endswith(" FPS") and "–" in v["text"] for v in service.last_frame[1])
+    assert fps.model("cpu","AMD Ryzen 5 5600 6-Core Processor")=="Ryzen-5-5600"
+    assert not fps.model("gpu","Unknown GPU")
+
+def test_blank_compare(service):
+    service.select(9)
+    assert all(not any(pair) for pair in service.page(9).pick.values())
+    assert all(node.get().startswith("Выберите") for node in service.page(9).selectors.values())
+
+
+def test_pin_target(service,tmp_path,monkeypatch):
+    from modules import windows_startup as ws
+    from unittest.mock import Mock
+    invoke=Mock()
+    monkeypatch.setattr(ws,"ROOT",tmp_path)
+    monkeypatch.setattr(ws,"run",invoke)
+    ws.shortcut(Mock(),start=True)
+    assert invoke.call_args.kwargs["env"]["NEXA_START"]=="1"
+    script=invoke.call_args.args[-1]
+    assert "GetFolderPath('Programs'" in script
+    assert "$link.TargetPath = $env:NEXA_BINARY" in script
+    assert "/select," in script
+
+
+def test_pubg(service,tmp_path):
+    from panels.pubg import backup
+    from modules.game_profiles import discover
+    from zipfile import ZipFile
+    steam=tmp_path/"Steam"
+    root=steam/"steamapps/common/PUBG"
+    exe=root/"TslGame/Binaries/Win64/TslGame.exe"
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    game=discover({},steam)["pubg"]
+    assert game.exe==exe
+    service.sessions.discovered({"pubg":game})
+    service.select(11)
+    service.render()
+    assert service.page(11).game==game
+    saved=tmp_path/"Saved"
+    config=saved/"Config/WindowsNoEditor"
+    config.mkdir(parents=True)
+    (config/"Input.ini").write_bytes(b"bind")
+    (config/"Secret.ini").write_bytes(b"private")
+    with ZipFile(backup(saved,tmp_path/"backups")) as z:
+        assert z.namelist()==["Input.ini"]
+        assert z.read("Input.ini")==b"bind"

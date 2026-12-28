@@ -10,7 +10,7 @@ export global Theme {
     out property <color> ink:dark ? #fff : #121316;
     out property <color> soft:dark ? #9ca3af : #585b67;
     public pure function row-offset(i:int, step:length) -> length {
-        return (i==8 ? 9 : i==9 ? 8 : i)*step + (i==0 ? 0px : i<5 ? 34px : i==8 || i==10 ? 78px : 68px);
+        return (i==12 ? 8 : i==8 ? 10 : i==9 ? 9 : i>=10 ? i+1 : i)*step + (i==0 ? 0px : i<5 ? 34px : i==8 || i==10 || i==11 ? 78px : 68px);
     }
     pure callback glyph(string) -> image;
 }
@@ -55,8 +55,9 @@ component Banner inherits Rectangle {
     Label { x:70px; y:14px; height:20px; text:"NexaPC"; font-weight:700; font-size:15px; }
     Rectangle { x:136px; y:16px; width:8px; height:8px; border-radius:4px; background:root.failed ? #ef5252 : #38ce97; }
     Label { x:151px; y:14px; height:18px; text:root.failed ? (Theme.english ? "Error" : "Ошибка") : (Theme.english ? "Done" : "Готово"); font-size:12px; color:Theme.soft; }
-    Label { x:70px; y:39px; height:root.height - 50px; width:root.width - 91px; vertical-alignment:top;
-        text:root.message; wrap:word-wrap; color:Theme.ink; font-size:14px; }
+    out property <length> fit-height:clamp(body-text.preferred-height + 54px,72px,216px);
+    body-text:=Label { x:70px; y:37px; height:root.height - 51px; width:297px; vertical-alignment:top;
+        text:root.message; wrap:word-wrap; overflow:elide; color:Theme.ink; font-size:14px; }
     SmallButton { x:parent.width - 43px; y:6px; width:32px; outline:false; glyph:"close"; hit=>{root.dismiss();} }
 }
 // Both windows use the same reversible easing; no idle animation timer.
@@ -76,11 +77,14 @@ export component DesktopNotice inherits Window {
     out property <float> progress:slide.progress;
     slide:=NoticeSlide { shown:root.shown; }
     title:"NexaPC"; no-frame:true; always-on-top:true; background:Theme.card;
-    width:388px; height:100px; icon:@image-url("logo.png");
+    width:388px; height:banner.fit-height; out property <float> logical-height:banner.fit-height/1px; icon:@image-url("logo.png");
     in property <string> message;
     in property <bool> failed;
     callback close-notice();
-    Banner { message:root.message; failed:root.failed; dismiss=>{root.close-notice();} }
+    property <bool> repaint;
+    public function refresh-surface() { root.repaint = !root.repaint; }
+    if root.repaint: Rectangle { background:Theme.card; width:root.width; height:root.height; }
+    banner:=Banner { width:388px; height:root.height; message:root.message; failed:root.failed; dismiss=>{root.close-notice();} }
 }
 component QuickCard inherits Rectangle {
     in property <string> title;
@@ -308,18 +312,18 @@ export component MainWindow inherits Window {
     changed view-height => { root.resized(view-width,view-height); }
     property <length> rail:222px;
     property <length> margin:26px;
-    property <[string]> titles:[(Theme.english ? "Home" : "Главная"),(Theme.english ? "Cleanup & SSD" : "Очистка и SSD"),(Theme.english ? "Mod Manager" : "Менеджер модов"),(Theme.english ? "Game Booster" : "Игровой бустер"),(Theme.english ? "Clips (NVENC)" : "Клиппер (NVENC)"),"Counter-Strike 2","World of Tanks","Rust","GitHub","GTA VI",(Theme.english ? "Compare PCs" : "Сравнение ПК")];
+    property <[string]> titles:[(Theme.english ? "Home" : "Главная"),(Theme.english ? "Cleanup & SSD" : "Очистка и SSD"),(Theme.english ? "Mod Manager" : "Менеджер модов"),(Theme.english ? "Game Booster" : "Игровой бустер"),(Theme.english ? "Clips (NVENC)" : "Клиппер (NVENC)"),"Counter-Strike 2","World of Tanks","Rust","GitHub","GTA VI",(Theme.english ? "Compare PCs" : "Сравнение ПК"),(Theme.english ? "FPS estimator" : "Прогноз FPS"),"PUBG"];
     property <[string]> descriptions:["",(Theme.english ? "Temporary files, folder moves and game caching" : "Временные файлы, перенос папок и кэш игр"),(Theme.english ? "Profiles, mod loadouts and rollback" : "Профили, наборы модов и откат к оригиналам"),
         (Theme.english ? "Background apps, priority and power plans" : "Фоновые программы, питание и приоритеты"),(Theme.english ? "Instant replay, clips and trimming" : "Запись повторов, библиотека и обрезка клипов"),
-        (Theme.english ? "Maps, FPS monitor, configs and clips" : "Карты, монитор FPS, конфиги и клипы"),(Theme.english ? "Maps, battle loading and replays" : "Карты, время входа в бой и повторы"),(Theme.english ? "Loading times, cache and servers" : "Время запуска, кэш и подключение к серверам"),(Theme.english ? "Repositories and releases for PC and gaming tools" : "Репозитории и релизы инструментов для игр и Windows"),(Theme.english ? "Launchers, news and storage planner" : "Лаунчеры, новости и место для установки"),(Theme.english ? "Compare hardware using Technical City scores" : "Сравните два варианта по тестам Technical City")];
-    property <[string]> symbols:["home","ssd","mods","boost","video","cs2","wot","rust","branch","games","monitor"];
+        (Theme.english ? "Maps, FPS monitor, configs and clips" : "Карты, монитор FPS, конфиги и клипы"),(Theme.english ? "Maps, battle loading and replays" : "Карты, время входа в бой и повторы"),(Theme.english ? "Loading times, cache and servers" : "Время запуска, кэш и подключение к серверам"),(Theme.english ? "Repositories and releases for PC and gaming tools" : "Репозитории и релизы инструментов для игр и Windows"),(Theme.english ? "Launchers, news and storage planner" : "Лаунчеры, новости и место для установки"),(Theme.english ? "Compare hardware using Technical City scores" : "Сравните два варианта по тестам Technical City"),(Theme.english ? "Estimated ranges for your hardware, without launching games" : "Ориентировочная частота кадров без запуска игр"),(Theme.english ? "Frame times, automatic boost and settings backups" : "Плавность кадров, автобустер и копии настроек")];
+    property <[string]> symbols:["home","ssd","mods","boost","video","cs2","wot","rust","branch","games","monitor","pulse","games"];
     property <int> picked:-1;
     property <length> menu-x;
     property <length> menu-y;
     property <length> menu-w;
     property <[string]> options;
     pure callback lookup(string,string) -> [string];
-    property <bool> searching:root.page==9 && (root.options[0]=="cpu" || root.options[0]=="gpu");
+    property <bool> searching:root.page>=9 && (root.options[0]=="cpu" || root.options[0]=="gpu");
     property <length> menu-height:root.searching ? 276px : min(268px,root.options.length * 33px + 10px);
     // Keep Slint's native input bounds. Move one layer, snapping once per frame.
     property <bool> direct-scroll:false;
@@ -379,7 +383,7 @@ export component MainWindow inherits Window {
             root.route("page",i,"");
         }
     }
-    changed zoom => { if !root.zoom { nav.lower=root.destination==7 || root.destination==9; } }
+    changed zoom => { if !root.zoom { nav.lower=root.destination==7 || root.destination==8 || root.destination==9 || root.destination==10; } }
     changed page => { if root.page==root.pending { root.pending=-2; } }
     forward-focus:keys;
     keys:=FocusScope {
@@ -394,8 +398,15 @@ export component MainWindow inherits Window {
             return reject;
         }
     }
-    // A single static light arc. No animated background or per-frame canvas.
-    Image { y:0; width:570px; height:60px; source:Theme.dark ? @image-url("dark.png") : @image-url("light.png"); }
+    Image { x:0; y:0; width:864px; height:61px;
+        source:Theme.dark ? @image-url("header-dark.png") : @image-url("header-light.png"); }
+    // Non-interactive curved highlight in normalized sidebar coordinates.
+    Image {
+        x:0; y:63px; width:root.rail - 1px; height:root.height - self.y;
+        source:Theme.glyph("rail-glow"); image-fit:fill;
+        colorize:Theme.dark ? #ffffff : #52617a;
+    }
+    Rectangle { x:root.rail - 1px; width:1px; y:63px; height:parent.height - 78px; background:Theme.edge; }
     Image { x:19px; y:12px; width:38px; height:38px; source:@image-url("logo.png"); }
     Label { x:67px; y:9px; height:26px; text:"NexaPC"; font-size:18px; font-weight:700; }
     Label { x:68px; y:34px; height:16px; text:(Theme.english ? "Version " : "Версия ") + root.version; color:Theme.soft; font-size:12px; }
@@ -424,12 +435,11 @@ export component MainWindow inherits Window {
         glyph:icon; danger:i==2; outline:false;
         hit => { if i==2 { root.route("hide",0,""); } else { root.chrome(i==0 ? "min" : "max"); } }
     }
-    Rectangle { x:root.rail - 1px; width:1px; y:63px; height:parent.height - 78px; background:Theme.edge; }
     sidebar := Rectangle {
         x:12px; y:68px; width:root.rail - 24px; height:root.height - 78px;
-        property <length> step:root.zoom ? min(43px, floor((self.height - foot.height - 84px)/11px)*1px) : root.snap(clamp((self.height - foot.height - 55px)/10,27px,43px));
+        property <length> step:root.zoom ? min(43px, floor((self.height - foot.height - 84px)/13px)*1px) : root.snap(clamp((self.height - foot.height - 55px)/10,27px,43px));
         nav:=Rectangle {
-            x:0; y:0; width:parent.width; height:root.zoom ? 11*sidebar.step + 78px : 9*sidebar.step + 68px + root.snap(self.progress*(sidebar.step - 24px));
+            x:0; y:0; width:parent.width; height:root.zoom ? 13*sidebar.step + 78px : 9*sidebar.step + 68px + root.snap(self.progress*(sidebar.step - 24px));
             clip:true;
             property <bool> lower:false;
             
@@ -441,9 +451,9 @@ export component MainWindow inherits Window {
                 return accept;
             } }
             Rectangle {
-                x:0; y:root.zoom ? 0px : -root.snap(nav.progress*(sidebar.step + 34px));
-                height:11*sidebar.step + 78px; width:parent.width;
-                Rectangle { x:12px; y:9*sidebar.step + 71px; height:1px; width:parent.width - 24px; background:Theme.edge; }
+                x:0; y:root.zoom ? 0px : -root.snap(nav.progress*(3*sidebar.step + 34px));
+                height:13*sidebar.step + 78px; width:parent.width;
+                Rectangle { x:12px; y:10*sidebar.step + 71px; height:1px; width:parent.width - 24px; background:Theme.edge; }
                 for title[i] in root.titles: Rectangle {
                     y:Theme.row-offset(i,sidebar.step); height:sidebar.step - 3px;
                     background:nav-hit.has-hover && root.destination!=i - 1 ? Theme.over : transparent;
@@ -508,11 +518,11 @@ export component MainWindow inherits Window {
                 Label { x:38px; text:(Theme.english ? "Start in tray" : "Автозапуск в трее"); color:Theme.soft; font-size:12px; }
                 Tap { clicked => { root.route("auto",0,""); } }
             }
-            SmallButton { y:foot.height - 30px; height:30px; title:(Theme.english ? "Desktop shortcut" : "Ярлык на рабочий стол"); glyph:"plus"; hit=> { root.route("shortcut",0,""); } }
+            SmallButton { x:0; y:foot.height - 30px; width:parent.width; height:30px; title:Theme.english ? "Pin to Start" : "Закрепить в Пуск"; glyph:"plus"; hit=> {root.route("pin",0,"");} }
         }
     }
 
-    main:=Rectangle { x:root.rail; width:root.width - root.rail; y:61px; height:root.height - 99px;
+    main:=Rectangle { background:Theme.bg; clip:true; x:root.rail; width:root.width - root.rail; y:61px; height:root.height - 99px;
         if root.page<0: Home { titles:root.titles; symbols:root.symbols; go(i)=>{root.select(i);} }
         if root.page>=0: Rectangle {
             Label { x:root.margin; y:12px; height:34px; text:root.titles[root.page+1]; font-size:25px; font-weight:700; }
@@ -570,6 +580,7 @@ export component MainWindow inherits Window {
             background:Theme.bg.with-alpha(root.mask(min(3,i+1)));
         }
         shade:=Rectangle {
+            x:0; y:0; width:main.width; height:main.height;
             background:Theme.bg; opacity:Theme.motion ? 1 : 0;
             states [ reveal when !root.covered && root.pending==-2: {
                 opacity:0;
@@ -587,7 +598,7 @@ export component MainWindow inherits Window {
     out property <float> notice-progress:slide.progress;
     slide:=NoticeSlide { shown:root.alert-shown; }
     if root.alert-shown || root.notice-progress>0: Banner {
-        width:388px; height:100px;
+        width:388px; height:self.fit-height;
         x:root.width - self.width - 24px + root.snap((1 - root.notice-progress)*84px);
         y:root.height - self.height - 40px;
         opacity:root.notice-progress;

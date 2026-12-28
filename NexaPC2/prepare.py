@@ -24,8 +24,28 @@ def main():
     art = BASE / "ui"
     theme.logo().save(art / "logo.png")
     theme.logo().save(art / "NexaPC.ico",sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128)])
-    for mode in ("dark", "light"):
-        theme.header_arc().cget(mode + "_image").save(art / (mode+".png"))
+    # Render only the header highlight. The rail uses native Slint gradients.
+    from PIL import ImageFilter, ImageChops
+    size=(864,400)
+    scale=5
+    mask=Image.new("L",tuple(n*scale for n in size))
+    pen=ImageDraw.Draw(mask)
+    prev=None
+    for i in range(4301):
+        t=i/4300
+        pt=(round((394+430*t)*scale),round((58-49*t**2.85)*scale))
+        alpha=min(1,t*4,(1-t)*5)
+        if prev and prev!=pt:
+            pen.line((prev,pt),fill=round(255*alpha),width=6)
+        prev=pt
+    line=mask.resize(size,Image.Resampling.LANCZOS)
+    glow=line.filter(ImageFilter.GaussianBlur(4)).point(lambda v:v*2)
+    bloom=line.filter(ImageFilter.GaussianBlur(12)).point(lambda v:v*3)
+    alpha=ImageChops.add(line,ImageChops.add(glow,bloom))
+    for mode,ink in (("dark",255),("light",40)):
+        art_layer=Image.new("RGBA",size,(ink,ink,ink,0))
+        art_layer.putalpha(alpha)
+        art_layer.crop((0,0,864,61)).save(art / ("header-"+mode+".png"))
     tokens = read("theme.py")
     icons = sorted(set(re.findall('name == "([a-z0-9]+)"',tokens)))
     icons.append("home")

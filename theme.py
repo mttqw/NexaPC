@@ -75,7 +75,7 @@ def logo():
 @lru_cache(maxsize=1)
 def header_arc():
     """Two opaque, pre-rendered colour variants of one arc, independent of window size."""
-    width, height, scale = 570, 60, 3
+    width, height, scale = 570, 60, 6
     w, h = width * scale, height * scale
     line = Image.new("L", (w, h * 2))
     pen = ImageDraw.Draw(line)
@@ -83,11 +83,11 @@ def header_arc():
         t = x / w
         y = round((60 - 56 * t ** 2.7) * scale)
         strength = min(1, t ** 1.45 * 1.9) * min(1, (1 - t) ** 2 * 12)
-        pen.line((x, y - 1, x, y + 2), fill=round(255 * strength))
+        pen.line((x, y - 3, x, y + 3), fill=round(255 * strength))
     glow = line.filter(ImageFilter.GaussianBlur(4 * scale))
     bloom = line.filter(ImageFilter.GaussianBlur(13 * scale))
     light = ImageChops.add(line, ImageChops.add(glow.point(lambda p: p * 2), bloom.point(lambda p: p * 3)))
-    light = light.crop((0, 0, w, h))
+    light = light.crop((0, 0, w, h)).resize((width,height),Image.Resampling.LANCZOS)
     dark = ImageOps.colorize(light, BG[1], WHITE)
     day = ImageOps.colorize(light, BG[0], "#73757C")
     return ctk.CTkImage(light_image=day, dark_image=dark, size=(width, height))

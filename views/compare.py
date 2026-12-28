@@ -39,7 +39,7 @@ def verdict(pairs):
 class ComparePage(Page):
     def __init__(self,app):
         super().__init__(app)
-        self.pick={"cpu":["Ryzen-5-5600","Core-i5-12400F"],"gpu":["GeForce-RTX-3050-6-GB","GeForce-RTX-4060"]}
+        self.pick={k:["",""] for k in LABELS}
         self.mode="Сборки"
         self.selectors={}
 
@@ -79,7 +79,7 @@ class ComparePage(Page):
         pairs=[]
         for j,key in enumerate(MODES[self.mode]):
             options=OPTIONS[key]
-            scores=[SCORES[key][s] for s in self.pick[key]]
+            scores=[SCORES[key].get(s) for s in self.pick[key]]
             pairs.append(scores)
             for i,slug in enumerate(self.pick[key]):
                 col=i*2
@@ -87,8 +87,9 @@ class ComparePage(Page):
                 t.label(bar,LABELS[key],"small",t.MUTED).grid(row=line,column=col,sticky="w",pady=(10,2))
                 box=t.combo(bar,options,lambda v,k=key,n=i:self.choose(k,n,v),width=220,catalog=key)
                 self.selectors[key,i]=box
-                box.set(NAMES[key][slug])
+                box.set(NAMES[key].get(slug, "Выберите процессор…" if key=="cpu" else "Выберите видеокарту…"))
                 box.grid(row=line+1,column=col,sticky="ew")
+                if not slug: continue
                 result=t.frame(bar)
                 result.grid(row=line+2,column=col,sticky="ew",pady=(6,4))
                 result.grid_columnconfigure(0,weight=1)
@@ -100,6 +101,7 @@ class ComparePage(Page):
                 gauge=t.progress(bar,t.PRIMARY if ahead or scores[0]==scores[1] else t.MUTED,height=5)
                 gauge.set(scores[i]/max(scores) if known else 0)
                 gauge.grid(row=line+3,column=col,sticky="ew")
+        if any("" in self.pick[k] for k in MODES[self.mode]): return
         title,detail=verdict(pairs)
         summary,_=self.card(title,"pulse")
         t.label(self.row(summary,1),detail,height=32,wraplength=645).grid(row=0,column=0,sticky="ew")

@@ -133,11 +133,31 @@ fn instance(exe: &Path, tray: bool) -> Result<Option<Instance>> {
         Ok(Some(guard))
     }
 }
+// Sample a tapered arc once; fade it before reaching the navigation edges.
+fn rail_glow() -> Image {
+    let (w, h) = (222, 768);
+    let mut pixels = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        let t = ((y as f32 / h as f32 - 0.045) / 0.54).clamp(0., 1.);
+        let cx = 207. - 188. * t.powf(2.6);
+        let gain = (std::f32::consts::PI * t).sin().powi(2);
+        let normal = (1.0 + 1.18_f32.powi(2) * t.powf(3.2)).sqrt();
+        for x in 0..w {
+            let d = ((x as f32 - cx) / normal).powi(2);
+            let edge = (x.min(w - 1 - x) as f32 / 32.0).min(1.0);
+            let fade = edge * edge * (3.0 - 2.0 * edge);
+            let alpha = (gain * fade * 37.0 * (-d / 1400.0).exp()).round() as u8;
+            pixels.extend_from_slice(&[255, 255, 255, alpha]);
+        }
+    }
+    rgba(&pixels, w as u32, h as u32)
+}
 fn icon_table() -> HashMap<&'static str, Image> {
     include_str!("../ui/icons.txt")
         .lines()
         .zip(include_bytes!("../ui/icons.bin").chunks_exact(48 * 48 * 4))
         .map(|(id, b)| (id, rgba(b, 48, 48)))
+        .chain([("rail-glow", rail_glow())])
         .collect()
 }
 fn rgba(data: &[u8], w: u32, h: u32) -> Image {
@@ -359,7 +379,7 @@ impl DesktopBanner {
                 h,
                 HWND_TOPMOST,
                 x,
-                self.corner.1 - (120. * scale).round() as i32,
+                self.corner.1 - ((20. + w.get_logical_height()) * scale).round() as i32,
                 0,
                 0,
                 SWP_NOACTIVATE | SWP_NOSIZE,
@@ -405,13 +425,22 @@ impl DesktopBanner {
             let scale = w.window().scale_factor();
             w.window().set_position(slint::PhysicalPosition::new(
                 self.corner.0 - (408. * scale) as i32,
-                self.corner.1 - (120. * scale) as i32,
+                self.corner.1 - ((20. + w.get_logical_height()) * scale) as i32,
             ));
             if w.show().is_err() {
                 return;
             }
             configure();
         }
+        w.invoke_refresh_surface();
+        w.window().request_redraw();
+        let redraw = w.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(45), move || {
+            if let Some(w) = redraw.upgrade().filter(|w| w.window().is_visible()) {
+                w.invoke_refresh_surface();
+                w.window().request_redraw();
+            }
+        });
         w.set_shown(true);
         self.last_frame = None;
         let weak = w.as_weak();
@@ -599,6 +628,10 @@ impl Renderer {
                 .map(int)
                 .collect::<Vec<_>>();
             ui.set_cuts(Rc::new(VecModel::from(cuts)).into());
+            // Cover before changing the page so clearing pending never exposes a stale frame.
+            if v["transition"] == true && ui.global::<Theme>().get_motion() {
+                ui.set_covered(true);
+            }
             ui.set_page(int(&v["page"]));
             ui.set_help(v["help"] == true);
             ui.global::<Theme>().set_dark(v["dark"] == true);
@@ -629,7 +662,6 @@ impl Renderer {
                 ui.invoke_reset();
             }
             if v["transition"] == true && ui.global::<Theme>().get_motion() {
-                ui.set_covered(true);
                 let w = ui.as_weak();
                 self.fade.start(
                     slint::TimerMode::SingleShot,

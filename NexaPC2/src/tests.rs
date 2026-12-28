@@ -206,7 +206,7 @@ fn title_drag_and_reveal() {
         } else {
             7
         };
-        for (i, page) in [first, 8, 9].into_iter().enumerate() {
+        for (i, page) in [first, 10, 9].into_iter().enumerate() {
             let path = Path::new(&folder).join(format!("section{page}.json"));
             if !path.exists() {
                 continue;
@@ -235,7 +235,7 @@ fn title_drag_and_reveal() {
                         *last.borrow_mut() = value.to_string();
                     }
                 });
-                let position = LogicalPosition::new(405., 401.);
+                let position = LogicalPosition::new(405., 355.);
                 ui.window()
                     .dispatch_event(WindowEvent::PointerPressed { position, button });
                 ui.window()

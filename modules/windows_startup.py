@@ -55,14 +55,15 @@ def set_enabled(value):
     return True
 
 
-def shortcut(art, desktop=None):
+def shortcut(art, desktop=None, *, start=False):
     icon = ROOT / "bin/NexaPC.ico"
     icon.parent.mkdir(exist_ok=True)
     art.save(icon, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128)])
-    ps = """
+    ps = r"""
 $ErrorActionPreference = 'Stop'
 $shell = New-Object -ComObject WScript.Shell
 $folder = $env:NEXAPC_SHORTCUT_DESKTOP
+if ($env:NEXA_START -eq '1') { $folder = [Environment]::GetFolderPath('Programs', 'Create') }
 if (!$folder) { $folder = $shell.SpecialFolders.Item('Desktop') }
 $path = Join-Path $folder 'NexaPC Suite.lnk'
 $link = $shell.CreateShortcut($path)
@@ -70,7 +71,8 @@ $link.TargetPath = Join-Path $env:NEXAPC_SHORTCUT_ROOT 'start.bat'
 $link.WorkingDirectory = $env:NEXAPC_SHORTCUT_ROOT
 $link.IconLocation = (Join-Path $env:NEXAPC_SHORTCUT_ROOT 'bin/NexaPC.ico') + ',0'
 $link.Save()
+if ($env:NEXA_START -eq '1') { & "$env:WINDIR\explorer.exe" "/select,$path" }
 """
     run(r"WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-NonInteractive",
         "-Command", ps, env={**os.environ, "NEXAPC_SHORTCUT_ROOT": str(ROOT),
-                             "NEXAPC_SHORTCUT_DESKTOP": str(desktop or "")})
+                             "NEXA_START": "1" if start else "0", "NEXAPC_SHORTCUT_DESKTOP": str(desktop or "")})

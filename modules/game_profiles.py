@@ -12,7 +12,7 @@ from .common import linked, plain, relative, sha
 
 CS_DIR = "Counter-Strike Global Offensive"
 CLIENTS = {"cs2": Path("game/bin/win64/cs2.exe"), "wot": Path("win64/WorldOfTanks.exe"),
-           "rust": Path("RustClient.exe")}
+           "pubg": Path("TslGame/Binaries/Win64/TslGame.exe"), "rust": Path("RustClient.exe")}
 PAIRS = re.compile(r'"([^"]+)"\s+"([^"]*)"')
 
 
@@ -83,6 +83,8 @@ def discover(settings, steam=None):
         if settings.get(kind + "_root"):
             roots[kind].append(Path(settings[kind + "_root"]))
     for path in map(Path, settings.get("executables", [])):
+        if path.name.lower() == "tslgame.exe" and len(path.parents)>=4:
+            roots["pubg"].append(path.parents[3])
         if path.name.lower() == "rustclient.exe":
             roots["rust"].append(path.parent)
         if path.name.lower() == "worldoftanks.exe":
@@ -94,6 +96,7 @@ def discover(settings, steam=None):
         roots["cs2"].append(common / CS_DIR)
         roots["wot"].append(common / "World of Tanks")
         roots["rust"].append(common / "Rust")
+        roots["pubg"].append(common / "PUBG")
     if use_defaults:
         roots["wot"].append(Path(r"D:\World_of_Tanks_EU"))
     result = {}

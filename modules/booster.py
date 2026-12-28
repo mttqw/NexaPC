@@ -27,7 +27,7 @@ def background_allowed(path):
     path = Path(path)
     name = path.name.casefold()
     return (path.is_absolute() and path.suffix.lower() == ".exe" and name not in DENY
-            and name not in {"cs2.exe", "worldoftanks.exe", "wot.exe", "rust.exe", "rustclient.exe",
+            and name not in {"tslgame.exe", "cs2.exe", "worldoftanks.exe", "wot.exe", "rust.exe", "rustclient.exe",
                              "nvidia share.exe", "nexapc.exe", "nexapc suite.exe"}
             and not name.startswith(("steam", "discord", "easyanticheat", "faceit", "battleye")))
 

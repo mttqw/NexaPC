@@ -37,8 +37,10 @@ from panels.help_panel import HelpPanel
 from panels.github import GitHubPage
 from panels.gta import GTAPage
 from panels.compare import ComparePage
+from panels.fps import FPSPage
+from panels.pubg import PUBGPage
 
-PAGES = [Storage, ModPage, BoostPage, ClipsPage, CS2Page, TanksPage, RustPage, GitHubPage, GTAPage, ComparePage]
+PAGES = [Storage, ModPage, BoostPage, ClipsPage, CS2Page, TanksPage, RustPage, GitHubPage, GTAPage, ComparePage, FPSPage, PUBGPage]
 
 def send(**payload):
     try:
@@ -511,6 +513,9 @@ class Service:
         elif action == "auto":
             value = not self.automatic
             self.job("startup","Изменение автозапуска…",lambda:windows_startup.set_enabled(value),self.set_auto)
+        elif action == "pin":
+            self.job("pin","Создание ярлыка…",lambda:windows_startup.shortcut(t.logo(),start=True),
+                     lambda _:self.note("ПКМ по ярлыку NexaPC → «Закрепить на начальном экране»."))
         elif action == "shortcut":
             self.job("shortcut","Создание ярлыка…",lambda:windows_startup.shortcut(t.logo()),
                      lambda _:self.note("Ярлык NexaPC создан на рабочем столе"))
@@ -575,7 +580,7 @@ class Service:
                 if self.isolated and item.kind=="button" and item not in getattr(self.visible_page,"tabs",{}).values():
                     return self.note("Проверочный режим")
                 item.interact(cmd.get("value",""))
-        elif name in ("exit","hide","open") or not self.isolated and name in ("auto","shortcut"):
+        elif name in ("exit","hide","open") or not self.isolated and name in ("auto","shortcut","pin"):
             self.action(name)
 
     def render(self):

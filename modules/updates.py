@@ -71,12 +71,16 @@ def release(data, current):
         body = data.get("body") or ""
         # Keep GitHub's public release notes in English with an optional Russian block.
         russian = re.search(r"<!--\s*nexa:ru\s+(.*?)-->", body, re.S | re.I)
-        notes_ru = russian[1].strip()[:4000] if russian else ""
+        notes_ru = "\n".join(line.strip() for line in russian[1].splitlines() if re.search("[А-Яа-яЁё]",line))[:4000] if russian else ""
         for line in re.sub(r"<!--.*?-->", "", body, flags=re.S).splitlines():
             text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line.strip())
-            if lines and text.startswith("#"):
+            if lines and text.startswith("#") and not re.search("[А-Яа-яЁё]",text):
                 break
             if not text or text.startswith(("#", "<", "!", "http")):
+                continue
+            if re.search("[А-Яа-яЁё]", text):
+                if not russian:
+                    notes_ru = (notes_ru + "\n" + text).strip()[:4000]
                 continue
             lines.append(text.replace("**", "").replace("`", ""))
         return dict(number=number, notes_ru=notes_ru, notes="\n".join(lines)[:4000], url=url,
