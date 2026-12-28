@@ -18,7 +18,7 @@ import psutil
 import language
 from language import tr
 import controls as t
-from modules import windows_startup, mouse_response
+from modules import windows_startup, mouse_response, updates
 from modules.booster import Booster, GameGpuPriority, Task
 from modules.clipper import Replay
 from modules.common import ROOT, DATA, read_json, save_json
@@ -77,6 +77,8 @@ class Service:
         self.counter = itertools.count()
         self.jobs,self.pages,self.actions = {},{},{}
         self.exiting,self.closed = False,False
+        self.offer = self.staged = None
+        self.checking = self.prompted = self.installing = False
         self.hidden = "--tray" in sys.argv
         self.current = -1
         self.visible_page = None
@@ -95,6 +97,7 @@ class Service:
         self.help_panel = HelpPanel(self)
         if not isolated:
             self.sessions.start()
+            self.after(10000,self.periodic_update)
             self.page(3).refresh()
             self.tray.start(self.settings.get("hotkey","alt+f10"))
             self.job("startup","Проверка автозапуска…",windows_startup.enabled,self.set_auto)
@@ -103,6 +106,99 @@ class Service:
             if self.hidden:
                 self.after(4000,self.ensure_tray)
             threading.Thread(target=self.metrics,daemon=True).start()
+
+    def periodic_update(self):
+        if self.exiting:
+            return
+        self.check_update(False)
+        self.after(6*3600*1000,self.periodic_update)
+
+    def check_update(self, manual):
+        if self.isolated or self.exiting or self.installing or self.checking:
+            return
+        if self.offer:
+            if manual:
+                self.prompt_update(True)
+            return
+        self.checking = True
+        if manual:
+            self.note("Проверка обновлений…")
+        def query():
+            try:
+                result = updates.latest(os.environ["NEXA_VERSION"])
+            except Exception:
+                logging.exception("GitHub update check")
+                self.call(self.checked_update, None, manual, True)
+            else:
+                self.call(self.checked_update, result, manual, False)
+        threading.Thread(target=query,daemon=True,name="NexaUpdate").start()
+
+    def checked_update(self, info, manual, failed):
+        self.checking = False
+        if self.exiting:
+            return
+        if not info:
+            if manual:
+                self.note("Не удалось проверить обновления" if failed else "Установлена последняя версия",failed,True)
+            return
+        if not manual and self.settings.get("skip_release")==info["number"]:
+            return
+        self.offer = info
+        self.prompt_update(manual)
+
+    def prompt_update(self, manual=False):
+        if self.exiting or not self.offer or self.prompted or self.installing:
+            return
+        if self.sessions.pids:
+            if manual:
+                self.note("Обновление доступно после выхода из игры",notify=True)
+            return
+        if not manual and time.time()<self.settings.get("update_after",0):
+            return
+        self.prompted = True
+        send(update=self.offer["number"],notes=self.offer["notes"])
+        if self.hidden:
+            self.note("Доступно обновление. Откройте NexaPC",notify=True)
+
+    def update_choice(self, choice, number):
+        if not self.offer or not self.prompted or self.installing or number!=self.offer["number"]:
+            return
+        if choice in (0,1):
+            if choice==0:
+                self.persist(skip_release=number,update_after=0)
+                self.offer=None
+            else:
+                self.persist(update_after=time.time()+3600,skip_release="")
+            self.prompted=False
+            send(update="")
+        elif choice==2 and not self.isolated:
+            if self.sessions.pids:
+                self.prompted=False
+                send(update="")
+                return
+            self.installing=True
+            send(download=0)
+            def fetch():
+                return updates.download(self.offer,Path(os.environ["NEXA_BINARY"]).parent,
+                                        lambda pct:self.call(self.progress_update,pct))
+            def failed():
+                self.installing=False
+                self.prompted=False
+                self.offer=None
+                send(update="")
+            def ready(path):
+                if self.sessions.pids or self.exiting:
+                    path.unlink(missing_ok=True)
+                    self.installing=self.prompted=False
+                    send(update="")
+                    return
+                self.staged=path
+                self.quit_app()
+            self.job("update","Загрузка обновления…",fetch,ready,failed)
+
+    def progress_update(self, percent):
+        if self.installing:
+            send(download=percent)
 
     def mouse_panel(self, page):
         card, header = page.card("Приоритет кадра", "boost")
@@ -292,7 +388,7 @@ class Service:
         if key in self.jobs or self.exiting and key != "shutdown":
             return self.note("Операция уже выполняется")
         self.jobs[key] = message
-        interactive = key not in {"startup","clips","processes","cs2-maps","wot-maps","battle-log","video-info","shutdown"}
+        interactive = key not in {"update","startup","clips","processes","cs2-maps","wot-maps","battle-log","video-info","shutdown"}
         self.note(message)
         def finish(ok,result):
             self.jobs.pop(key,None)
@@ -303,7 +399,7 @@ class Service:
                     send(notice=self.status if self.status!="Готово к работе" else message.rstrip("…")+" — готово",problem=self.problem)
             else:
                 if failed: failed()
-                self.error(result)
+                self.error("Ошибка загрузки или проверки обновления" if key=="update" else result)
         def run():
             try: result = work()
             except Exception as error:
@@ -419,7 +515,11 @@ class Service:
     def command(self,cmd):
         name=cmd["op"]
         if self.exiting: return
-        if name=="tray-action":
+        if name=="check-update":
+            self.check_update(True)
+        elif name=="update-choice":
+            self.update_choice(cmd["id"],cmd.get("value"))
+        elif name=="tray-action":
             key = cmd.get("value")
             if key in ("cs2","mouse","clips"):
                 self.action("open")
@@ -474,6 +574,12 @@ class Service:
             self.action(name)
 
     def render(self):
+        if self.offer and not self.installing:
+            if self.prompted and self.sessions.pids:
+                self.prompted=False
+                send(update="")
+            elif not self.prompted:
+                self.prompt_update()
         p=self.visible_page
         items,actions=[],{}
         height=0
@@ -527,12 +633,19 @@ class Service:
                 self.latency.restore()
                 msg=self.booster.restore()
                 if msg: raise RuntimeError(msg)
+                if self.staged:
+                    updates.install(self.staged,self.offer["digest"])
                 self.tray.stop()
         def done(_):
             self.end_metrics.set()
             self.closed=True
         def failed():
             self.exiting=False
+            if self.staged:
+                self.staged.unlink(missing_ok=True)
+                self.staged=self.offer=None
+                self.installing=self.prompted=False
+                send(update="")
             self.action("open")
         self.job("shutdown","Восстановление системы…",stop,done,failed)
 

@@ -175,6 +175,10 @@ fn title_drag_and_reveal() {
                 .any(|row| row[920..953].iter().any(|p| p.r > 180))
         );
         export("NexaPC.png", &end);
+        ui.set_release_version("0.6.2".into());
+        ui.set_release_notes("A new stable release is available.\n\n- Updated game profiles\n- Improved sidebar layout".into());
+        export("update.png", &frame(1890));
+        ui.set_release_version("".into());
         ui.set_zoom(true);
         ui.set_alert_shown(false);
         window.set_size(PhysicalSize::new(1366, 728));
@@ -355,7 +359,9 @@ fn tray_mouse_action() {
     let action = Rc::new(RefCell::new(String::new()));
     let clicked = action.clone();
     panel.on_choose(move |name| *clicked.borrow_mut() = name.to_string());
-    panel.set_boost("Выкл".into());
+    let english = std::env::var_os("NEXA_EN_PREVIEW").is_some();
+    panel.global::<Theme>().set_english(english);
+    panel.set_boost(if english { "Off" } else { "Выкл" }.into());
     panel.set_sound(true);
     window.set_size(PhysicalSize::new(292, 428));
     panel.show().unwrap();

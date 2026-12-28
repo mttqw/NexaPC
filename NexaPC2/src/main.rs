@@ -517,6 +517,14 @@ impl Renderer {
         }
     }
     fn update(&mut self, ui: &MainWindow, mut v: Value, tx: &Tx) {
+        if let Some(number) = v["update"].as_str() {
+            ui.set_release_version(number.into());
+            ui.set_release_notes(string(&v["notes"]).into());
+            ui.set_download_progress(-1);
+        }
+        if let Some(percent) = v["download"].as_i64() {
+            ui.set_download_progress(percent as i32);
+        }
         if let Some(en) = v["english"].as_bool() {
             ui.global::<Theme>().set_english(en);
             self.desktop.window.global::<Theme>().set_english(en);
@@ -831,7 +839,8 @@ fn run() -> Result<()> {
         local
     };
     let mut cmd = Command::new(python);
-    cmd.env("NEXA_DATA_ROOT", root)
+    cmd.env("NEXA_VERSION", version)
+        .env("NEXA_DATA_ROOT", root)
         .env("NEXA_BINARY", &path)
         .env("NEXA_WINDOW_PID", std::process::id().to_string());
 

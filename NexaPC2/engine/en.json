@@ -434,5 +434,12 @@
   "Настройка приоритета GPU…": "Updating GPU priority…",
   "Не удалось изменить приоритет GPU": "Could not change GPU priority",
   "Драйвер не подтвердил приоритет GPU": "Driver did not confirm GPU priority",
-  "Не удалось восстановить приоритет GPU": "Could not restore GPU priority"
+  "Не удалось восстановить приоритет GPU": "Could not restore GPU priority",
+  "Проверка обновлений…": "Checking for updates…",
+  "Не удалось проверить обновления": "Could not check for updates",
+  "Установлена последняя версия": "NexaPC is up to date",
+  "Обновление доступно после выхода из игры": "Update available after the game closes",
+  "Доступно обновление. Откройте NexaPC": "Update available. Open NexaPC to review it.",
+  "Загрузка обновления…": "Downloading update…",
+  "Ошибка загрузки или проверки обновления": "Download or verification failed"
 }

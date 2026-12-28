@@ -353,6 +353,9 @@ export component MainWindow inherits Window {
     property <int> destination: pending>=-1 ? pending : page;
     out property <float> dim: shade.opacity;
     in property <[int]> cuts;
+    in property <string> release-version;
+    in property <string> release-notes;
+    in property <int> download-progress:-1;
     in property <string> alert-text;
     in property <bool> alert-error;
     in property <bool> alert-shown;
@@ -405,6 +408,8 @@ export component MainWindow inherits Window {
         moved => { if self.pressed { root.chrome("drag"); } }
         double-clicked => { root.chrome("max"); }
     }
+    SmallButton { x:root.width - 340px; y:14px; width:38px; outline:false;
+        glyph:"download"; hit=>{root.route("check-update",0,"");} }
     Rectangle { x:root.width - 296px; y:16px; width:54px; height:30px;
         border-radius:9px; border-width:1px; border-color:Theme.edge;
         background:lang.has-hover ? Theme.over : Theme.card;
@@ -590,7 +595,7 @@ export component MainWindow inherits Window {
         drop-shadow-color:#00000055; drop-shadow-blur:18px; drop-shadow-offset-y:4px;
         message:root.alert-text; failed:root.alert-error; dismiss=>{root.dismiss();}
     }
-    if picked>=0: Rectangle {
+    if picked>=0 && root.release-version=="": Rectangle {
         TouchArea { clicked=>{root.picked=-1;} }
         Rectangle { x:root.menu-x; y:root.menu-y; width:root.menu-w; height:root.menu-height;
             background:Theme.card; border-color:Theme.edge; border-width:1px; border-radius:10px;
@@ -630,6 +635,39 @@ export component MainWindow inherits Window {
                     background:entry.has-hover ? Theme.over : transparent;
                     Label { x:9px; width:parent.width - 18px; text:opt; }
                     entry:=Tap { clicked=>{ root.route("input",root.picked,opt); root.picked=-1; } }
+                }
+            }
+        }
+    }
+
+    if root.release-version!="": Rectangle {
+        background:#00000088;
+        TouchArea { scroll-event(e)=>{return accept;} }
+        Rectangle {
+            width:546px; height:366px; background:Theme.card; border-color:Theme.edge; border-width:1px; border-radius:16px;
+            Glyph {x:24px; y:25px; width:22px; name:"download";}
+            Label {x:58px;y:18px;height:35px;font-size:20px;font-weight:700;
+                text:(Theme.english ? "Update to NexaPC " : "Обновление NexaPC ") + root.release-version;}
+            Label {x:24px;y:58px;height:22px;color:Theme.soft;
+                text:(Theme.english ? "Installed " : "Установлена ") + root.version + "   ·   GitHub / mttqw";}
+            Rectangle {x:24px;y:91px;width:498px;height:1px;background:Theme.edge;}
+            Flickable {x:24px; y:105px; width:498px; height:138px;
+                viewport-width:self.width; viewport-height:notes.height;
+                notes:=Text {x:0;y:0;width:492px; height:self.preferred-height; wrap:word-wrap; font-size:14px; color:Theme.ink;
+                    text:root.release-notes=="" ? (Theme.english ? "A new version is available." : "Доступна новая версия.") : root.release-notes;}
+            }
+            Label {x:24px;y:259px;height:22px;color:Theme.soft;
+                text:root.download-progress<0 ? (Theme.english ? "NexaPC will restart. Active recording will stop." : "NexaPC перезапустится. Активная запись остановится.") :
+                (Theme.english ? "Downloading and verifying  " : "Загрузка и проверка  ") + root.download-progress + "%";}
+            if root.download-progress>=0: Rectangle {x:24px;y:313px;width:498px;height:6px;border-radius:3px;background:Theme.edge;
+                Rectangle {x:0;width:parent.width*root.download-progress/100;background:Theme.ink;border-radius:3px;}}
+            if root.download-progress<0: Rectangle {x:18px;y:300px;width:504px;height:40px;
+                for title[i] in (Theme.english ? ["Skip version","Remind me later","Update now"] : ["Пропустить версию","Напомнить позже","Обновить сейчас"]): Rectangle {
+                    x:i*169px;width:164px;height:40px;border-radius:10px;
+                    background:i==2 ? Theme.ink : hit.has-hover ? Theme.over : transparent;
+                    border-width:i==1 ? 1px : 0px; border-color:Theme.edge;
+                    Label {text:title; horizontal-alignment:center; font-weight:600; color:i==2 ? Theme.bg : i==0 ? Theme.soft : Theme.ink;}
+                    hit:=Tap {clicked=>{root.route("update-choice",i,root.release-version);}}
                 }
             }
         }

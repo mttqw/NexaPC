@@ -276,3 +276,56 @@ def test_frame_priority(service):
     assert service.settings["frame_priority"]
     service.toggle_latency()
     assert not service.settings["frame_priority"]
+
+
+def test_update_versions_and_download(service, tmp_path, monkeypatch):
+    from modules import updates
+    import io,hashlib
+    content=b"MZ"+b"x"*600000
+    asset=dict(name="NexaPC.0.6.10.exe",size=len(content),
+               digest="sha256:"+hashlib.sha256(content).hexdigest(),
+               browser_download_url="https://github.com/mttqw/NexaPC/releases/download/v0.6.10/NexaPC.0.6.10.exe")
+    data=dict(tag_name="v0.6.10",assets=[asset],body="## Release notes\n- **Faster**")
+    assert updates.release(data,"0.6.10") is None
+    assert updates.release(data,"0.7.0") is None
+    assert updates.release(dict(data,prerelease=True),"0.6.9") is None
+    info=updates.release(data,"0.6.9")
+    assert info["notes"]=="- Faster"
+    monkeypatch.setattr(updates,"fetch",lambda url:io.BytesIO(content))
+    progress=[]
+    path=updates.download(info,tmp_path,progress.append)
+    assert path.read_bytes()==content and progress[-1]==100
+    path.unlink()
+    for invalid in [dict(info,digest="0"*64), dict(info,size=5),dict(info,size=len(content)+1)]:
+        with pytest.raises(ValueError):
+            updates.download(invalid,tmp_path,progress.append)
+    assert not list(tmp_path.glob("*.part"))
+    with pytest.raises(ValueError):
+        updates.validate_url("https://github.com.example.org/file.exe")
+    asset["digest"]=None
+    with pytest.raises(ValueError):
+        updates.release(data,"0.6.9")
+
+def test_update_postpone_and_skip(service,monkeypatch):
+    events=[]
+    monkeypatch.setitem(service.note.__globals__,"send",lambda **kw:events.append(kw))
+    info=dict(number="0.7.0",notes="Updates")
+    service.sessions.pids={"cs2":123}
+    service.checked_update(info,False,False)
+    assert not service.prompted
+    service.sessions.pids.clear()
+    service.render()
+    assert service.prompted
+    service.update_choice(1,"0.7.0")
+    service.render()
+    assert not service.prompted
+    service.prompt_update(True)
+    assert service.prompted
+    service.update_choice(0,"0.7.0")
+    service.checked_update(info,False,False)
+    assert not service.prompted
+    service.checked_update(info,True,False)
+    assert service.prompted
+    service.sessions.pids={"rust":123}
+    service.render()
+    assert not service.prompted
