@@ -190,3 +190,89 @@ def test_languages(service):
     service.render()
     assert not language.english
     assert any(r["text"]=="Сканировать" for r in service.last_frame[1])
+
+def test_mouse_session(service):
+    from modules.mouse_response import PointerSession, estimate
+    values = [6, 10, 1]
+    def api(new=None):
+        if new is not None:
+            values[:] = new
+        return tuple(values)
+    pointer = PointerSession(api)
+    pointer.disable()
+    assert values == [6,10,0]
+    pointer.disable()
+    pointer.restore()
+    assert values == [6,10,1]
+    pointer.disable()
+    values[:] = [8,12,1]
+    pointer.restore()
+    assert values == [8,12,1]
+    assert estimate([0,1,250,250,251,249,250,800]) == 1000
+    with pytest.raises(ValueError):
+        estimate([0]*16)
+
+def test_tray_navigation(service,monkeypatch):
+    sent=[]
+    monkeypatch.setitem(service.note.__globals__,"send",lambda **kw:sent.append(kw))
+    service.action("tray-panel",(-450,860))
+    assert sent[-1] == dict(event="tray-panel",x=-450,y=860,active=False,recording=False)
+    service.hidden=True
+    service.command(dict(op="tray-action",value="mouse"))
+    assert service.current==4 and service.page(4).current_section=="monitor"
+    assert not service.hidden
+    service.command(dict(op="tray-action",value="clips"))
+    assert service.current==3
+    service.command(dict(op="tray-action",value="theme"))
+    assert not service.dark
+
+def test_right_click(service,monkeypatch):
+    from modules import tray_hotkeys
+    from unittest.mock import Mock
+    post=Mock()
+    tray=tray_hotkeys.Tray(None,post,custom=True)
+    user=Mock()
+    monkeypatch.setattr(tray_hotkeys.ct.windll,"user32",user)
+    tray.icon._on_notify(0,0x205)
+    post.assert_called_once_with("tray-panel",(0,0))
+    tray.icon._on_notify(0,0x202)
+    post.assert_called_with("open")
+
+def test_frame_priority(service):
+    from modules.booster import Task, GameGpuPriority
+    from unittest.mock import Mock
+    api = Mock()
+    state = [2]
+    task = Task(123,4,"cs2.exe",0)
+    def gpu(process,value=None):
+        if value is not None:
+            state[0]=value
+        return state[0]
+    api.gpu.side_effect = gpu
+    mode = GameGpuPriority(api)
+    mode.apply(task)
+    assert state[0]==3
+    mode.restore()
+    assert state[0]==2
+    mode.apply(task)
+    state[0]=4
+    mode.restore()
+    assert state[0]==4
+    mode.apply(task)
+    assert state[0]==4 and mode.saved is None
+    mode.restore()
+    state[0]=2
+    mode.apply(task)
+    api.get.return_value=None
+    api.gpu.reset_mock()
+    mode.restore()
+    api.gpu.assert_not_called()
+    api.get.return_value=True
+    api.gpu.side_effect=lambda *args:2
+    with pytest.raises(OSError):
+        mode.apply(task)
+    assert mode.task is None
+    service.toggle_latency()
+    assert service.settings["frame_priority"]
+    service.toggle_latency()
+    assert not service.settings["frame_priority"]

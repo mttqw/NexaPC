@@ -33,6 +33,8 @@ class BoostPage(Page):
         t.button(row, "Добавить .exe", self.add_game, "outline", "plus", width=149).grid(row=0, column=1)
         self.game_list = self.row(mode, 4, (0, 8))
         self.games()
+        if hasattr(app, "mouse_panel"):
+            app.mouse_panel(self)
         monitor, header = self.card("Монитор процессов", "monitor")
         t.button(header, "Обновить", self.refresh, "outline", width=114).grid(row=0, column=2)
         t.label(monitor, "Топ-10 по ОЗУ. Отмеченные процессы будут приостановлены на время ускорения.",

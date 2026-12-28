@@ -1,19 +1,35 @@
 """OS callbacks enqueue actions; tkinter stays on its owning thread."""
 import ctypes as ct
+from ctypes import wintypes
+import os
 import threading
 
 import keyboard
 import pystray
 
 
+class PanelIcon(pystray.Icon):
+    def _on_notify(self, wparam, lparam):
+        if lparam == 0x205:  # WM_RBUTTONUP
+            point = wintypes.POINT()
+            user = ct.windll.user32
+            if user.GetCursorPos(ct.byref(point)):
+                user.SetForegroundWindow(wintypes.HWND(self._hwnd))
+                user.AllowSetForegroundWindow(os.getppid())
+                self.open_panel((point.x, point.y))
+                return
+        return super()._on_notify(wparam, lparam)
+
+
 class Tray:
-    def __init__(self, logo, post):
+    def __init__(self, logo, post, custom=False):
         self.post = post
         self.bindings = {}
         self.print_hook = None
         self.ready = False
-        self.icon = pystray.Icon(
-            "NexaPCSuite", logo, "NexaPC Suite",
+        icon_type = PanelIcon if custom else pystray.Icon
+        self.icon = icon_type(
+            "NexaPCSuite", logo, "NexaPC",
             pystray.Menu(
                 pystray.MenuItem("Открыть NexaPC Suite", lambda: post("open"), default=True),
                 pystray.MenuItem("Переключить ускорение", lambda: post("boost")),
@@ -22,6 +38,8 @@ class Tray:
                 pystray.MenuItem("Выйти", lambda: post("exit")),
             ),
         )
+        if custom:
+            self.icon.open_panel = lambda position: post("tray-panel", position)
 
     def bind(self, action, key):
         if not key.strip() or len(key) > 48 or "+" not in key or "," in key:

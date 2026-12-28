@@ -438,7 +438,63 @@ fn play_notice() {
         PlaySoundW(SOUND.as_ptr(), null_mut(), 4 | 1 | 2);
     }
 }
+fn show_tray(panel: &TrayPanel, x: i32, y: i32) -> Result<()> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    };
+    let window = panel.window();
+    let mut monitor = MONITORINFO::default();
+    monitor.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    unsafe {
+        let screen = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        if GetMonitorInfoW(screen, &mut monitor) == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let work = monitor.rcWork;
+        let place = || {
+            let scale = window.scale_factor();
+            let w = (292. * scale).round() as i32;
+            let h = (428. * scale).round() as i32;
+            let left = (x - w + 16).min(work.right - w - 6).max(work.left + 6);
+            let top = if y - h - 8 >= work.top {
+                y - h - 8
+            } else {
+                y + 8
+            };
+            slint::PhysicalPosition::new(left, top.min(work.bottom - h - 6).max(work.top + 6))
+        };
+        window.set_position(place());
+        panel.show()?;
+        let handle = native_handle(window);
+        if handle.is_null() {
+            panel.hide()?;
+            return Err("Tray window unavailable".into());
+        }
+        let style = GetWindowLongW(handle, GWL_EXSTYLE) as u32;
+        let desired = (style | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW;
+        if desired != style {
+            SetWindowLongW(handle, GWL_EXSTYLE, desired as i32);
+        }
+        let radius = 2u32;
+        DwmSetWindowAttribute(handle, 33, (&radius as *const u32).cast(), 4);
+        window.set_position(place());
+        SetForegroundWindow(handle);
+    }
+    panel.invoke_prepare();
+    window.request_redraw();
+    let weak = panel.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(35), move || {
+        if let Some(panel) = weak.upgrade().filter(|p| p.window().is_visible()) {
+            panel.invoke_refresh_surface();
+            panel.window().request_redraw();
+        }
+    });
+    Ok(())
+}
+
 struct Renderer {
+    panel: TrayPanel,
+    opened_at: Option<Instant>,
     desktop: DesktopBanner,
     icons: Rc<HashMap<&'static str, Image>>,
     cells: Rc<VecModel<Item>>,
@@ -446,6 +502,20 @@ struct Renderer {
     fade: slint::Timer,
 }
 impl Renderer {
+    fn tick(&mut self) {
+        self.desktop.tick();
+        if let Some(start) = self.opened_at {
+            let window = self.panel.window();
+            if !window.is_visible() {
+                self.opened_at = None;
+            } else if start.elapsed() > Duration::from_millis(175)
+                && unsafe { GetForegroundWindow() } != native_handle(window)
+            {
+                let _ = self.panel.hide();
+                self.opened_at = None;
+            }
+        }
+    }
     fn update(&mut self, ui: &MainWindow, mut v: Value, tx: &Tx) {
         if let Some(en) = v["english"].as_bool() {
             ui.global::<Theme>().set_english(en);
@@ -474,6 +544,23 @@ impl Renderer {
         }
         if let Some(ev) = v["event"].as_str() {
             match ev {
+                "tray-panel" => {
+                    self.panel
+                        .global::<Theme>()
+                        .set_dark(ui.global::<Theme>().get_dark());
+                    self.panel
+                        .global::<Theme>()
+                        .set_english(ui.global::<Theme>().get_english());
+                    self.panel.set_boost(ui.get_boost());
+                    self.panel.set_sound(ui.get_sound());
+                    self.panel.set_recording(v["recording"] == true);
+                    self.panel.set_enabled_boost(v["active"] == true);
+                    if show_tray(&self.panel, int(&v["x"]), int(&v["y"])).is_ok() {
+                        self.opened_at = Some(Instant::now());
+                    } else {
+                        let _ = tx.send(json!({"op":"open"}));
+                    }
+                }
                 "show" => {
                     let _ = present(ui, tx);
                 }
@@ -715,7 +802,7 @@ fn run() -> Result<()> {
     let ui = MainWindow::new()?;
     setup_search(&ui);
     let version = env!("CARGO_PKG_VERSION");
-    ui.set_version(version.strip_suffix(".0").unwrap_or(version).into());
+    ui.set_version(version.into());
     let icons = Rc::new(icon_table());
     let glyphs = icons.clone();
     ui.global::<Theme>()
@@ -727,6 +814,8 @@ fn run() -> Result<()> {
     ui.global::<Theme>().set_motion(enabled != 0);
     ui.set_meters(meters(&Value::Null));
     let renderer = Rc::new(RefCell::new(Renderer {
+        panel: TrayPanel::new()?,
+        opened_at: None,
         desktop: DesktopBanner::new(icons.clone())?,
         icons,
         cells: Rc::new(VecModel::default()),
@@ -774,6 +863,43 @@ fn run() -> Result<()> {
             }
         }
     });
+    if check && flag("--check-tray") {
+        let panel = renderer.borrow().panel.as_weak();
+        let log_path = dir.join("tray-check.log");
+        thread::spawn(move || {
+            for index in 0..3 {
+                thread::sleep(Duration::from_millis(360));
+                let _ = panel.upgrade_in_event_loop(move |p| {
+                    p.set_boost("Off".into());
+                    show_tray(&p, 500 + index * 80, 620).unwrap();
+                });
+                thread::sleep(Duration::from_millis(140));
+                let path = log_path.clone();
+                let _ = panel.upgrade_in_event_loop(move |p| {
+                    use windows_sys::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+                    let h = native_handle(p.window());
+                    if h.is_null() {
+                        return;
+                    }
+                    let scale = p.window().scale_factor();
+                    unsafe {
+                        let dc = GetDC(h);
+                        let pixels = [(6, 25), (118, 10), (5, 200), (285, 380)].map(|(x, y)| {
+                            GetPixel(dc, (x as f32 * scale) as i32, (y as f32 * scale) as i32)
+                        });
+                        ReleaseDC(h, dc);
+                        let mut log = fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(path)
+                            .unwrap();
+                        writeln!(log, "{index} {:?} {pixels:x?}", p.window().is_visible()).unwrap();
+                    }
+                    let _ = p.hide();
+                });
+            }
+        });
+    }
     let weak = ui.as_weak();
     let pipes = tx.clone();
     let updates = slint::Timer::default();
@@ -789,12 +915,35 @@ fn run() -> Result<()> {
             }
         }
     });
+    {
+        let r = renderer.borrow();
+        let glyphs = r.icons.clone();
+        let weak = r.panel.as_weak();
+        let pipe = tx.clone();
+        r.panel
+            .global::<Theme>()
+            .on_glyph(move |s| glyphs.get(s.as_str()).cloned().unwrap_or_default());
+        r.panel.on_choose(move |action| {
+            if let Some(panel) = weak.upgrade() {
+                let _ = panel.hide();
+            }
+            if !action.is_empty() {
+                let _ = pipe.send(json!({"op":"tray-action","value":action.as_str()}));
+            }
+        });
+        r.panel
+            .window()
+            .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
+    }
     let mut last_print = None;
     let mut held = false;
     let event = instance.as_ref().map(|g| g.1);
     updates.start(slint::TimerMode::Repeated,Duration::from_millis(16),move||{
         if let Some(ui)=weak.upgrade(){
-            renderer.borrow_mut().desktop.tick();
+            renderer.borrow_mut().tick();
+            if ui.window().is_visible() && ui.get_zoom()!=ui.window().is_maximized(){
+                ui.set_zoom(ui.window().is_maximized());
+            }
             if let Some(e)=event{if unsafe{WaitForSingleObject(e,0)}==WAIT_OBJECT_0 {let _=pipes.send(json!({"op":"open"}));}}
             if !test && ui.window().is_visible() {
                 let down=pressed(VK_SNAPSHOT);

@@ -18,8 +18,8 @@ import psutil
 import language
 from language import tr
 import controls as t
-from modules import windows_startup
-from modules.booster import Booster
+from modules import windows_startup, mouse_response
+from modules.booster import Booster, GameGpuPriority, Task
 from modules.clipper import Replay
 from modules.common import ROOT, DATA, read_json, save_json
 from modules.game_cache import GameCache
@@ -63,7 +63,14 @@ class Service:
         self.game_cache = GameCache(data,data/"D",data/"C/FastGameCache") if isolated else GameCache(data)
         self.booster = Booster(data)
         self.replay = Replay(data/"clips",data/"bin") if isolated else Replay()
-        self.tray = None if isolated else Tray(t.logo(),self.post)
+        self.tray = None if isolated else Tray(t.logo(),self.post,custom=True)
+        self.pointer = mouse_response.PointerSession()
+        self.latency = GameGpuPriority(self.booster.api)
+        self.latency_views = []
+        self.latency_target = None
+        self.latency_error = False
+        self.mouse_views = []
+        self.mouse_rate = None
         self.sessions = Sessions(self)
         self.events = queue.Queue()
         self.timers,self.cancelled = [],set()
@@ -96,6 +103,140 @@ class Service:
             if self.hidden:
                 self.after(4000,self.ensure_tray)
             threading.Thread(target=self.metrics,daemon=True).start()
+
+    def mouse_panel(self, page):
+        card, header = page.card("Приоритет кадра", "boost")
+        button = t.button(header, "", self.toggle_latency, width=150)
+        button.grid(row=0, column=2)
+        row = page.row(card, 1)
+        status = t.label(row, "", bold=True)
+        status.grid(row=0, column=0, sticky="ew")
+        t.label(row, "Даёт игре приоритет на GPU при фоновой нагрузке. CS2 и игры из списка бустера.",
+                "small", t.MUTED).grid(row=1,column=0,sticky="ew")
+        self.latency_views.append((button, status))
+        self.show_latency()
+        card, header = page.card("Отклик мыши", "pulse")
+        test = t.button(header, "Тест 4 с", self.measure_mouse, "outline", "pulse", width=128)
+        test.grid(row=0, column=2)
+        top = page.row(card, 1)
+        rate = t.label(top, "", bold=True)
+        rate.grid(row=0, column=0, sticky="ew")
+        t.label(top, "Частота событий Windows. Задержку клика тест не измеряет.",
+                "small", t.MUTED).grid(row=1, column=0, sticky="ew")
+        t.rule(card, 2)
+        row = page.row(card, 3, (12, 14))
+        state = t.label(row, "", bold=True)
+        state.grid(row=0, column=0, sticky="ew")
+        t.label(row, "Отключается до выхода из NexaPC. DPI сохраняется.",
+                "small", t.MUTED).grid(row=1, column=0, sticky="ew")
+        toggle = t.button(row, "", self.toggle_pointer, "outline", width=156)
+        toggle.grid(row=0, column=1, rowspan=2)
+        self.mouse_views.append((test, rate, state, toggle))
+        self.sync_pointer()
+
+    def show_latency(self):
+        enabled = self.settings.get("frame_priority", False)
+        text = "Отключено"
+        if self.latency_error:
+            text = "Не удалось изменить приоритет GPU"
+        elif enabled:
+            text = "Ожидание игры"
+            if self.latency.task:
+                text = "Приоритет GPU повышен" if self.latency.saved is not None else "Приоритет GPU уже высокий"
+        for button, status in self.latency_views:
+            button.configure(text="Отключить" if enabled else "Включить", state="disabled" if "frame" in self.jobs else "normal")
+            status.configure(text=text)
+
+    def toggle_latency(self):
+        if "frame" not in self.jobs:
+            self.persist(frame_priority=not self.settings.get("frame_priority",False))
+            self.sync_latency(force=True)
+
+    def sync_latency(self, force=False):
+        if "frame" in self.jobs or self.exiting:
+            return
+        target = None
+        if self.settings.get("frame_priority") and not self.isolated:
+            paths = self.sessions.listed()
+            if "cs2" in self.sessions.games:
+                paths["cs2"] = self.sessions.games["cs2"].exe
+            for key in ["cs2", *self.sessions.pids]:
+                if key in paths and key in self.sessions.pids:
+                    target = self.sessions.pids[key], paths[key]
+                    break
+        if not force and target == self.latency_target:
+            return
+        self.latency_target = target
+        self.latency_error = False
+        if not target and not self.latency.task:
+            self.show_latency()
+            return
+        def change():
+            self.latency.restore()
+            if target:
+                pid, path = target
+                proc = psutil.Process(pid)
+                exe = proc.exe()
+                if Path(exe) != path:
+                    raise psutil.NoSuchProcess(pid)
+                task = Task(pid,proc.create_time(),exe,0)
+                # The process can exist before the first graphics device is ready.
+                for attempt in range(6):
+                    if self.exiting or pid not in self.sessions.pids.values():
+                        return
+                    try:
+                        self.latency.apply(task)
+                        break
+                    except OSError:
+                        if attempt == 5 or self.latency.task:
+                            raise
+                        time.sleep(1)
+        def done(_):
+            self.show_latency()
+            self.note("Приоритет GPU проверен" if self.latency.task else "Приоритет GPU восстановлен")
+        def failed():
+            self.latency_error = True
+            self.show_latency()
+        self.job("frame","Настройка приоритета GPU…",change,done,failed)
+        self.show_latency()
+
+    def sync_pointer(self):
+        try:
+            values = None if self.isolated else self.pointer.state()
+        except OSError:
+            values = None
+        measuring = "mouse" in self.jobs
+        for test, rate, state, toggle in self.mouse_views:
+            test.configure(state="disabled" if measuring else "normal")
+            text = "Двигайте мышью кругами в течение 4 секунд"
+            if self.mouse_rate and not measuring:
+                text = f"≈ {self.mouse_rate} Hz   ·   {1000/self.mouse_rate:.2f} ms"
+            rate.configure(text=text)
+            state.configure(text="Ускорение Windows недоступно" if values is None else
+                            "Ускорение Windows включено" if values[2] else "Ускорение Windows выключено")
+            toggle.configure(text="Восстановить" if self.pointer.original else "Отключить",
+                             state="normal" if values and (values[2] or self.pointer.original) else "disabled")
+
+    def measure_mouse(self):
+        if self.isolated or "mouse" in self.jobs:
+            return
+        self.mouse_rate = None
+        def done(rate):
+            self.mouse_rate = rate
+            self.sync_pointer()
+            self.note(f"≈ {rate} Hz   ·   {1000/rate:.2f} ms")
+        self.job("mouse","Двигайте мышью кругами в течение 4 секунд",
+                 mouse_response.sample_reports,done,self.sync_pointer)
+        self.sync_pointer()
+
+    def toggle_pointer(self):
+        if self.isolated:
+            return
+        if self.pointer.original:
+            self.pointer.restore()
+        else:
+            self.pointer.disable()
+        self.sync_pointer()
 
     def page(self,index): return self.pages[index]
     def set_auto(self,value): self.automatic = value
@@ -210,6 +351,9 @@ class Service:
         cores = psutil.cpu_count() or 1
         psutil.cpu_percent()
         while not self.end_metrics.is_set():
+            if self.hidden and self.latency.task:
+                self.end_metrics.wait(2)
+                continue
             disks = []
             for drive in ("C:/","F:/"):
                 try:
@@ -234,6 +378,7 @@ class Service:
 
     def select(self,i):
         if not -1 <= i < len(PAGES): return
+        if i in (2,4): self.sync_pointer()
         self.current = i
         self.help_open = False
         self.visible_page = self.pages.get(i)
@@ -247,7 +392,10 @@ class Service:
 
     def action(self,action,message=""):
         if self.exiting: return
-        if action == "open":
+        if action == "tray-panel":
+            send(event="tray-panel",x=message[0],y=message[1],
+                 active=self.booster.active,recording=self.replay.active)
+        elif action == "open":
             self.hidden = False
             send(event="show")
         elif action == "hide":
@@ -271,7 +419,23 @@ class Service:
     def command(self,cmd):
         name=cmd["op"]
         if self.exiting: return
-        if name=="page": self.select(cmd["id"])
+        if name=="tray-action":
+            key = cmd.get("value")
+            if key in ("cs2","mouse","clips"):
+                self.action("open")
+                self.select(3 if key == "clips" else 4)
+                if key == "mouse":
+                    self.page(4).section("monitor")
+            elif key in ("sound","theme"):
+                self.command({"op":key})
+            elif key in ("open","exit"):
+                self.action(key)
+            elif not self.isolated:
+                if key == "folder":
+                    self.page(3).open_folder()
+                elif key in ("boost","save"):
+                    self.action(key)
+        elif name=="page": self.select(cmd["id"])
         elif name=="resize":
             self.width=max(540,min(2600,cmd["width"]))
             self.height=cmd["height"]
@@ -359,6 +523,8 @@ class Service:
             self.sessions.shutdown()
             self.replay.stop()
             if not self.isolated:
+                self.pointer.restore()
+                self.latency.restore()
                 msg=self.booster.restore()
                 if msg: raise RuntimeError(msg)
                 self.tray.stop()

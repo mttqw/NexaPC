@@ -49,7 +49,7 @@ fn title_drag_and_reveal() {
     ui.global::<Theme>()
         .on_glyph(move |s| icons.get(s.as_str()).cloned().unwrap_or_default());
     let version = env!("CARGO_PKG_VERSION");
-    ui.set_version(version.strip_suffix(".0").unwrap_or(version).into());
+    ui.set_version(version.into());
     ui.set_meters(meters(&json!({"disks":[["52.4 ГБ",0.43],["218.3 ГБ",0.27]],"ram":61,"cpu":24,"nexa":{"io":4,"ram":112,"cpu":0.4}})));
     let english = std::env::var_os("NEXA_EN_PREVIEW").is_some();
     if english {
@@ -78,6 +78,21 @@ fn title_drag_and_reveal() {
         pixels
     };
     frame(10);
+    ui.set_zoom(true);
+    for height in [644, 728, 798, 864, 1040] {
+        window.set_size(PhysicalSize::new(1150, height));
+        frame(20);
+        assert!(ui.get_nav_gap() >= 5.);
+    }
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(110., 150.),
+        delta_x: 0.,
+        delta_y: -120.,
+    });
+    frame(310);
+    assert_eq!(ui.get_nav_progress(), 0.);
+    ui.set_zoom(false);
+    window.set_size(PhysicalSize::new(1150, 798));
     frame(510);
     let wheel = |delta_y| {
         ui.window().dispatch_event(WindowEvent::PointerScrolled {
@@ -160,6 +175,14 @@ fn title_drag_and_reveal() {
                 .any(|row| row[920..953].iter().any(|p| p.r > 180))
         );
         export("NexaPC.png", &end);
+        ui.set_zoom(true);
+        ui.set_alert_shown(false);
+        window.set_size(PhysicalSize::new(1366, 728));
+        export("maximized.png", &frame(1891));
+        assert!(ui.get_nav_gap() >= 5.);
+        ui.set_zoom(false);
+        ui.set_alert_shown(true);
+        window.set_size(PhysicalSize::new(1150, 798));
         export("lower.png", &lower);
         export("notice.png", &notification);
         window.set_size(PhysicalSize::new(1000, 644));
@@ -169,7 +192,12 @@ fn title_drag_and_reveal() {
         ui.global::<Theme>().set_dark(true);
         window.set_size(PhysicalSize::new(1150, 798));
         ui.set_alert_shown(false);
-        for (i, page) in [7, 8, 9].into_iter().enumerate() {
+        let first = if Path::new(&folder).join("section4.json").exists() {
+            4
+        } else {
+            7
+        };
+        for (i, page) in [first, 8, 9].into_iter().enumerate() {
             let path = Path::new(&folder).join(format!("section{page}.json"));
             if !path.exists() {
                 continue;
@@ -312,4 +340,52 @@ fn title_drag_and_reveal() {
         frame(start + 1101);
         assert_eq!(ui.get_scroll_offset(), 0.);
     }
+}
+
+#[test]
+fn tray_mouse_action() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone(), Rc::new(Cell::new(1)))))
+        .unwrap();
+    let panel = TrayPanel::new().unwrap();
+    let icons = icon_table();
+    panel
+        .global::<Theme>()
+        .on_glyph(move |s| icons.get(s.as_str()).cloned().unwrap_or_default());
+    let action = Rc::new(RefCell::new(String::new()));
+    let clicked = action.clone();
+    panel.on_choose(move |name| *clicked.borrow_mut() = name.to_string());
+    panel.set_boost("Выкл".into());
+    panel.set_sound(true);
+    window.set_size(PhysicalSize::new(292, 428));
+    panel.show().unwrap();
+    panel.invoke_prepare();
+    let mut pixels = vec![Rgb8Pixel::default(); 292 * 428];
+    window.draw_if_needed(|r| {
+        r.render(&mut pixels, 292);
+    });
+    if let Some(folder) = std::env::var_os("NEXA_TEST_PREVIEW") {
+        let rgb: Vec<_> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+        let mut encoder = png::Encoder::new(
+            fs::File::create(Path::new(&folder).join("tray.png")).unwrap(),
+            292,
+            428,
+        );
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&rgb)
+            .unwrap();
+    }
+    let position = LogicalPosition::new(125., 140.);
+    let button = PointerEventButton::Left;
+    panel
+        .window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    panel
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert_eq!(&*action.borrow(), "mouse");
 }

@@ -70,6 +70,8 @@ class GamePage(Page):
         self.cache_panel = MapCachePanel(self)
         self.picker = self.cache_panel.picker
         self.card_container = self.sections["monitor"]
+        if self.kind == "cs2" and hasattr(self.app, "mouse_panel"):
+            self.app.mouse_panel(self)
         self.performance()
         if self.kind == "wot":
             self.card_container = self.sections["battles"]

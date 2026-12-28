@@ -80,6 +80,46 @@ class Task:
         return Path(self.exe).name
 
 
+class GameGpuPriority:
+    """Temporary above-normal GPU scheduling for a single matched game."""
+    TARGET = 3
+
+    def __init__(self, api):
+        self.api = api
+        self.task = self.saved = None
+
+    def restore(self):
+        task = self.task
+        if task is None:
+            return
+        try:
+            if self.saved is not None and self.api.get(task) is not None:
+                if self.api.gpu(task) == self.TARGET:
+                    self.api.gpu(task, self.saved)
+                    if self.api.gpu(task) != self.saved:
+                        raise OSError("Не удалось восстановить приоритет GPU")
+        except psutil.NoSuchProcess:
+            pass
+        self.task = self.saved = None
+
+    def apply(self, task):
+        self.restore()
+        if self.api.get(task) is None:
+            raise psutil.NoSuchProcess(task.pid)
+        current = self.api.gpu(task)
+        if current >= self.TARGET:
+            self.task = task
+            return
+        self.task, self.saved = task, current
+        try:
+            self.api.gpu(task, self.TARGET)
+            if self.api.gpu(task) != self.TARGET:
+                raise OSError("Драйвер не подтвердил приоритет GPU")
+        except (OSError, psutil.Error):
+            self.restore()
+            raise
+
+
 class Windows:
     def __init__(self):
         me = psutil.Process()
@@ -132,7 +172,8 @@ class Windows:
             kernel.CloseHandle(handle)
 
     def gpu(self, task, value=None):
-        with self._handle(task, 0x0400 if value is None else 0x0600) as handle:
+        # D3DKMT checks PROCESS_SET_INFORMATION even when reading the class.
+        with self._handle(task, 0x0600) as handle:
             driver = ct.WinDLL("gdi32")
             try:
                 if value is None:
