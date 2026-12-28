@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.pytest_cache/
+target/
+*.log
+/data/
+/bin/
+/NexaPC2/engine.pyz
+/NexaPC2/runtime.tar.gz
+/NexaPC2/ui/NexaPC.ico
+/NexaPC2/ui/dark.png
+/NexaPC2/ui/light.png
+/NexaPC2/ui/icons.bin
+/NexaPC2/ui/icons.txt
+/NexaPC2/ui/logo.png
+/NexaPC2/ui/mono.png

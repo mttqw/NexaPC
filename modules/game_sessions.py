@@ -1,0 +1,309 @@
+"""Game lifecycle services. All UI callbacks are dispatched on the Tk thread."""
+import logging
+import threading
+import time
+from pathlib import Path
+
+import psutil
+
+from .cs2_gsi import Receiver, installed_token
+from .game_profiles import CLIENTS, discover
+from .performance import FrameMonitor
+from .rust_monitor import RustWatch
+
+
+def listed_targets(settings):
+    """Map exact user-selected paths. Profile switches always win over the generic list."""
+    result = {}
+    for value in settings.get("executables", ()):
+        if not isinstance(value, str):
+            continue
+        exe = Path(value)
+        if exe.is_absolute() and exe.suffix.lower() == ".exe":
+            result["exe:" + str(exe).casefold()] = exe
+    return result
+
+
+def profile_for(exe):
+    return next((k for k, path in CLIENTS.items() if path.name.casefold() == exe.name.casefold()), None)
+
+
+def processes(games, listed=None):
+    paths = {game.exe: key for key, game in games.items()}
+    for key, exe in (listed or {}).items():
+        if profile_for(exe) == "wot" and exe.parent.name.lower() != "win64":
+            # Watch the actual client rather than the transient launcher.
+            client = exe.parent / "win64" / exe.name
+            if "wot" in games or client.is_file():
+                paths.setdefault(client, "wot" if "wot" in games and games["wot"].exe == client else "exe:" + str(client).casefold())
+                continue
+        paths.setdefault(exe, key)
+    names = {path.name.lower() for path in paths}
+    running = {}
+    if not paths:
+        return running
+    for p in psutil.process_iter(["name"]):
+        try:
+            if (p.info["name"] or "").lower() in names:
+                kind = paths.get(Path(p.exe()))
+                if kind:
+                    running[kind] = p.pid
+        except (psutil.Error, OSError):
+            continue
+    return running
+
+
+class Sessions:
+    def __init__(self, app):
+        self.app = app
+        self.folder = app.data / "gaming"
+        self.rust = RustWatch(self.folder / "rust")
+        self.games = {}
+        self.pids = {}
+        self.views = {}
+        self.monitors = {}
+        self.samples = {}
+        self.auto_owner = None
+        self.pending_measure = set()
+        self.suppressed = set()
+        self.gsi = None
+        self.last_packet = 0
+        self.clip_timer = None
+        self.replay_owner = None
+        self.end = threading.Event()
+        self.lock = threading.Lock()
+
+    def start(self):
+        settings = self.app.settings.copy()
+
+        def watch():
+            try:
+                self.app.call(self.discovered, discover(settings))
+            except (ValueError, OSError) as exc:
+                self.app.call(self.app.note, f"Укажите папки игр вручную. {exc}")
+            was_running = False
+            while not self.end.wait(2):
+                with self.lock:
+                    games = self.games.copy()
+                try:
+                    running = processes(games, self.listed())
+                except (OSError, psutil.Error):
+                    logging.exception("Game detection")
+                    continue
+                self.app.call(self.sync, running)
+                timed = self.option("rust", "launch_timer")
+                if timed and "rust" in games and ("rust" in running or was_running):
+                    try:
+                        update = self.rust.poll(games["rust"], running.get("rust"), timed=True)
+                        if update:
+                            self.app.call(self.views["rust"].timer_report, games["rust"], running.get("rust"), update)
+                    except (OSError, ValueError, KeyError):
+                        logging.exception("Rust loading monitor")
+                was_running = timed and "rust" in running
+
+        threading.Thread(target=watch, daemon=True, name="NexaGameWatch").start()
+
+    def discovered(self, games):
+        with self.lock:
+            self.games.update(games)
+        for page in self.views.values():
+            page.refresh()
+
+    def listed(self):
+        targets = listed_targets(self.app.settings)
+        for exe in tuple(targets.values()):
+            if profile_for(exe) == "wot" and exe.parent.name.lower() != "win64":
+                client = exe.parent / "win64" / exe.name
+                targets.setdefault("exe:" + str(client).casefold(), client)
+        return targets
+
+    def option(self, kind, option):
+        if kind.startswith("exe:"):
+            target = self.listed().get(kind)
+            if option != "boost" or not target:
+                return False
+            profile = profile_for(target)
+            return not profile or self.app.settings.get(profile + "_boost", True)
+        if option == "boost" and kind + "_boost" not in self.app.settings and kind in self.games:
+            return self.games[kind].exe in self.listed().values()
+        return self.app.settings.get(kind + "_" + option, False)
+
+    def sync(self, running):
+        if self.app.exiting:
+            return
+        previous = self.pids
+        self.pids = running
+        for key in list(previous):
+            if running.get(key) != previous[key]:
+                self.suppressed.discard(key)
+                self.pending_measure.discard(key)
+                self.stop_monitor(key)
+                if key == "cs2":
+                    self.stop_owned_replay()
+                elif key == "wot" and key in self.views:
+                    self.views[key].read_battles()
+        for key in running:
+            if previous.get(key) != running[key]:
+                if self.option(key, "measure"):
+                    self.pending_measure.add(key)
+                if key == "cs2" and self.gsi:
+                    self.start_replay()
+        self.boost_sync()
+        # Wait for the profile before recording the first frames of an auto test.
+        if "boost" not in self.app.jobs:
+            for key in self.pending_measure.copy():
+                self.pending_measure.discard(key)
+                if self.option(key, "measure"):
+                    self.start_monitor(key, measure=True)
+        for page in self.views.values():
+            page.status()
+
+    def boost_sync(self):
+        if "boost" in self.app.jobs or self.app.exiting:
+            return
+        if self.auto_owner is not None:
+            kind, pid = self.auto_owner
+            if self.pids.get(kind) != pid or not self.option(kind, "boost"):
+                self.auto_owner = None
+                if self.app.booster.active:
+                    self.app.toggle_boost(restore=True)
+            return
+        if self.app.booster.active:
+            return
+        for key in self.pids:
+            if self.option(key, "boost") and key not in self.suppressed:
+                target = self.games[key].exe if key in self.games else self.listed().get(key)
+                if target is None:
+                    continue
+                self.auto_owner = (key, self.pids[key])
+                self.app.toggle_boost(automatic=target)
+                return
+
+    def auto_failed(self):
+        if self.auto_owner:
+            self.suppressed.add(self.auto_owner[0])
+            self.auto_owner = None
+
+    def boost_snapshot(self, kind):
+        booster = self.app.booster
+        mode = booster.state.get("mode", "partial") if booster.active else "off"
+        if "boost" in self.app.jobs:
+            mode = "mixed"
+        elif self.auto_owner and self.auto_owner[0] != kind and booster.active:
+            mode = "partial"
+        return mode, booster.revision
+
+    def manual_override(self):
+        self.suppressed.update(self.pids)
+        self.auto_owner = None
+
+    def start_monitor(self, kind, measure=False):
+        if kind not in self.pids:
+            self.app.note("Запустите игру и дождитесь появления её статуса")
+            return
+        if measure:
+            self.pending_measure.discard(kind)
+        existing = self.monitors.get(kind)
+        if existing:
+            if measure:
+                existing.measure.set()
+            return
+        monitor = FrameMonitor(
+            self.pids[kind], kind, self.folder,
+            lambda data: self.app.call(self.on_sample, kind, monitor, data),
+            lambda result: self.app.call(self.on_saved, kind, result),
+            lambda error: self.app.call(self.on_error, kind, monitor, error),
+            mode=lambda: self.boost_snapshot(kind))
+        if measure:
+            monitor.measure.set()
+        self.monitors[kind] = monitor
+        monitor.start()
+        if kind in self.views:
+            self.views[kind].status()
+
+    def stop_monitor(self, kind):
+        monitor = self.monitors.pop(kind, None)
+        self.samples.pop(kind, None)
+        if monitor:
+            self.app.job("stop-" + kind + "-" + monitor.session, "Остановка монитора…", monitor.close)
+        if kind in self.views:
+            self.views[kind].status()
+
+    def on_sample(self, kind, monitor, data):
+        if self.monitors.get(kind) is monitor:
+            self.samples[kind] = data
+            if kind in self.views:
+                self.views[kind].status()
+
+    def on_error(self, kind, monitor, message):
+        if self.monitors.get(kind) is monitor:
+            self.stop_monitor(kind)
+            self.app.error(message)
+
+    def on_saved(self, kind, result):
+        self.app.note(f"Замер сохранён   •   {result['fps']} FPS   •   1% low {result['low']}", notify=True)
+        if kind in self.views:
+            self.views[kind].history()
+
+    def toggle_clips(self):
+        if self.gsi:
+            old, self.gsi = self.gsi, None
+            self.stop_owned_replay()
+            self.last_packet = 0
+            self.app.job("gsi", "Остановка приёмника…", old.close)
+            return
+        if not self.app.replay.exe.is_file():
+            self.app.select(3)
+            self.app.note("Сначала установите FFmpeg на вкладке клиппера")
+            return
+
+        cfg = self.games["cs2"].cfg
+
+        def listen():
+            token = installed_token(self.folder, cfg)
+            return Receiver(token, lambda killed: self.app.call(self.packet, killed))
+
+        def opened(receiver):
+            self.gsi = receiver
+            if "cs2" in self.pids:
+                self.start_replay()
+            self.views["cs2"].status()
+
+        self.app.job("gsi", "Подключение CS2 GSI…", listen, opened)
+
+    def start_replay(self):
+        if not self.app.replay.active and "replay" not in self.app.jobs:
+            self.app.page(3).toggle()
+            self.replay_owner = self.app.replay.thread
+
+    def stop_owned_replay(self):
+        if self.clip_timer:
+            self.app.after_cancel(self.clip_timer)
+            self.clip_timer = None
+        replay = self.app.replay
+        if self.replay_owner and self.replay_owner is replay.thread and replay.active:
+            self.app.page(3).toggle()
+        self.replay_owner = None
+
+    def packet(self, killed):
+        if not self.gsi or self.app.exiting or "cs2" not in self.pids:
+            return
+        self.last_packet = time.monotonic()
+        if killed and self.app.replay.active:
+            if self.clip_timer:
+                self.app.after_cancel(self.clip_timer)
+            self.clip_timer = self.app.after(3500, self.save_highlight)
+
+    def save_highlight(self):
+        self.clip_timer = None
+        if self.gsi and self.app.replay.active and not self.app.exiting:
+            self.app.page(3).save()
+
+    def shutdown(self):
+        self.end.set()
+        if self.gsi:
+            self.gsi.close()
+            self.gsi = None
+        for monitor in self.monitors.values():
+            monitor.close()
+        self.monitors.clear()

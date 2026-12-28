@@ -1,0 +1,192 @@
+from pathlib import Path
+import runpy
+import pytest
+import sys
+
+ROOT=Path(__file__).resolve().parent
+
+@pytest.fixture
+def service(tmp_path,monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/"engine.pyz"))
+    code=runpy.run_path(str(ROOT/"engine.pyz"),run_name="test_bridge")
+    app=code["Service"](tmp_path,True)
+    monkeypatch.setitem(app.render.__globals__,"send",lambda **kw:None)
+    return app
+
+def test_notification_from_tray(service,monkeypatch):
+    sent=[]
+    monkeypatch.setitem(service.note.__globals__,"send",lambda **kw:sent.append(kw))
+    service.hidden=True
+    service.note("Ускорение включено",notify=True)
+    service.error("Ошибка")
+    assert sent==[dict(notice="Ускорение включено",problem=False),dict(notice="Ошибка",problem=True)]
+    service.hidden=False
+    service.action("snip")
+    assert sent[-1]==dict(event="print")
+
+def test_sound_toggle(service,monkeypatch):
+    import json
+    sent=[]
+    monkeypatch.setitem(service.note.__globals__,"send",lambda **kw:sent.append(kw))
+    for enabled in (False,True):
+        service.command(dict(op="sound"))
+        assert sent[-2]==dict(sound=enabled)
+        assert json.loads(service.settings_path.read_text(encoding="utf-8"))["notification_sound"]==enabled
+
+def test_resource_deltas(service):
+    from unittest.mock import Mock
+    from contextlib import nullcontext
+    import psutil
+    def proc(pid,start,seconds,kb):
+        p=Mock(pid=pid)
+        p.oneshot.side_effect=nullcontext
+        p.create_time.return_value=start
+        p.cpu_times.return_value=Mock(user=seconds,system=0.)
+        p.memory_info.return_value=Mock(rss=32*1048576)
+        p.io_counters.return_value=Mock(read_bytes=kb*1024,write_bytes=0)
+        return p
+    prior,first=service.usage([proc(1,1,4,10),proc(2,2,3,2)],{},2,4)
+    assert first==dict(ram=64,cpu=None,io=None)
+    gone=proc(3,1,1,1)
+    gone.cpu_times.side_effect=psutil.NoSuchProcess(3)
+    _,usage=service.usage([proc(1,1,5,20),proc(2,3,80,120),gone],prior,2,4)
+    assert usage==dict(ram=64,cpu=12.5,io=5)
+
+def test_pages_help_and_sections(service):
+    app=service
+    for width in (726,876,1140):
+        app.command(dict(op="resize",width=width,height=544))
+        for i in range(10):
+            app.select(i)
+            p=app.page(i)
+            for k in getattr(p,"tabs",[None]):
+                if k: p.section(k)
+                app.render()
+                data=app.last_frame[1]
+                assert len(data)>4
+                assert max(v["x"]+v["w"] for v in data)<=width+2,(i,k)
+                assert all(v["y"]>=0 and v["w"]>0 for v in data)
+                assert app.last_frame[2]>=max(v["y"]+v["h"] for v in data)
+            app.command(dict(op="help"))
+            app.render()
+            assert app.help_open and app.actions
+            app.command(dict(op="help"))
+        app.select(-1)
+        app.render()
+        assert not app.actions
+
+def test_gta(service,monkeypatch):
+    from panels.gta import PORTWATCH,estimate
+    from unittest.mock import Mock
+    assert "Не хватает 5.0" in estimate(105*1024**3,100,True)
+    assert "останется 5.0" in estimate(105*1024**3,100,False)
+    service.select(8)
+    op=Mock()
+    monkeypatch.setattr("os.startfile",op)
+    monkeypatch.setattr(service,"isolated",False)
+    service.page(8).open(PORTWATCH)
+    op.assert_called_once_with("https://portwatch-vi.xyz/")
+
+def test_github(service,monkeypatch):
+    from panels.github import repo_name,TOOLS
+    from unittest.mock import Mock
+    for invalid in ["https://github.com.evil/abc/repo","a/..","a/b/c","file:///tmp/file","a/b?x=1"]:
+        assert not repo_name(invalid)
+    service.select(7)
+    service.render()
+    p=service.page(7)
+    assert service.last_frame[2]>service.height
+    p.entry.set("https://github.com/microsoft/PowerToys.git")
+    p.add()
+    p.entry.set("MICROSOFT/powertoys")
+    p.add()
+    assert p.pins==["microsoft/PowerToys"]
+    op=Mock()
+    monkeypatch.setattr("os.startfile",op)
+    monkeypatch.setattr(service,"isolated",False)
+    p.launch(p.pins[0],"/releases")
+    op.assert_called_once_with("https://github.com/microsoft/PowerToys/releases")
+    p.pin(p.pins[0])
+    assert service.settings["github_repos"]==[]
+    assert TOOLS[0][0]=="ShyVortex/dlss-unlocked"
+    assert all(repo_name(name)==name for name,_,_ in TOOLS)
+
+def test_selection_and_input(service):
+    service.select(0)
+    service.render()
+    page=service.page(0)
+    assert page.clean_btn.cget("fg_color")=="#DC2626"
+    service.command(dict(op="input",id=page.limit.id,value="15 ГБ"))
+    service.command(dict(op="input",id=page.game_path.id,value="D:/World_of_Tanks_EU"))
+    assert page.limit.get()=="15 ГБ"
+    assert page.game_path.get()=="D:/World_of_Tanks_EU"
+    check=next(v for v in service.actions.values() if v.kind=="check")
+    before=check.cget("variable").get()
+    service.command(dict(op="input",id=check.id))
+    assert check.cget("variable").get()!=before
+    service.select(3)
+    service.render()
+    service.command(dict(op="input",id=check.id))
+    assert check.cget("variable").get()!=before
+    service.select(0)
+    assert page is service.page(0)
+
+def test_bridge_core_paths(service):
+    m=sys.modules["modules.common"]
+    assert m.ROOT==ROOT.parent
+    assert m.DATA==ROOT.parent/"data"
+    assert service.data!=m.DATA
+
+def test_compare_modes(service,monkeypatch):
+    from panels.compare import SCORES,MODES,NAMES,verdict,difference
+    from unittest.mock import Mock
+    assert difference(10,15)==50
+    assert verdict([(10,10),(20,20)])[0]=="Равные баллы"
+    assert "ЦП сильнее у А" in verdict([(20,10),(10,20)])[0]
+    assert "Сборка Б" in verdict([(10,15),(20,32)])[0]
+    service.select(9)
+    page=service.page(9)
+    for mode,keys in MODES.items():
+        page.change(mode)
+        service.render()
+        assert len(page.selectors)==2*len(keys)
+        for key in keys:
+            for slug in list(SCORES[key])[::170]+[list(SCORES[key])[-1]]:
+                node=page.selectors[key,0]
+                node.interact(NAMES[key][slug])
+                assert page.pick[key][0]==slug
+                assert page.selectors[key,0].get()==NAMES[key][slug]
+            prev=page.pick[key].copy()
+            page.swap()
+            assert page.pick[key]==prev[::-1]
+    op=Mock()
+    monkeypatch.setattr("os.startfile",op)
+    monkeypatch.setattr(service,"isolated",False)
+    page.source("gpu","GeForce-RTX-3050-6-GB")
+    op.assert_called_once_with("https://technical.city/en/gpu/GeForce-RTX-3050-6-GB")
+
+def test_languages(service):
+    import re,json
+    import language
+    service.command({"op":"language"})
+    assert language.english and json.loads(service.settings_path.read_text(encoding="utf8"))["language"]=="en"
+    for i in range(10):
+        service.select(i)
+        page=service.page(i)
+        for k in getattr(page,"tabs",[None]):
+            if k:page.section(k)
+            service.render()
+            for item in service.last_frame[1]:
+                assert not re.search("[а-яА-Я]",item["text"]+item["hint"]), item["text"]
+        service.command({"op":"help"})
+        service.render()
+        assert not any(re.search("[а-яА-Я]",r["text"]) for r in service.last_frame[1])
+        service.command({"op":"help"})
+    service.select(0)
+    service.render()
+    service.command(dict(op="input",id=service.page(0).limit.id,value="15 GB"))
+    assert service.page(0).limit.get()=="15 ГБ"
+    service.command({"op":"language"})
+    service.render()
+    assert not language.english
+    assert any(r["text"]=="Сканировать" for r in service.last_frame[1])
