@@ -232,13 +232,13 @@ export component TrayPanel inherits Window {
     in property <bool> enabled-boost;
     callback choose(string);
     property <int> cursor:-1;
-    property <[string]> actions:["boost","cs2","mouse","clips","save","folder","sound","theme","open","exit"];
-    property <[string]> icons:["boost","cs2","pulse","video","history","folder",root.sound ? "speaker" : "muted",Theme.dark ? "sun" : "moon","home","close"];
+    property <[string]> actions:["open","boost","cs2","mouse","clips","save","folder","sound","theme","exit"];
+    property <[string]> icons:["home","boost","cs2","pulse","video","history","folder",root.sound ? "speaker" : "muted",Theme.dark ? "sun" : "moon","close"];
     property <[string]> labels: Theme.english ?
-        [root.enabled-boost ? "Restore normal mode" : "Enable booster", "Counter-Strike 2", "Mouse response", "Clips & recording",
-         "Save replay","Open clips folder", root.sound ? "Mute notifications" : "Enable sound",Theme.dark ? "Light theme" : "Dark theme","Open NexaPC","Exit"] :
-        [root.enabled-boost ? "Обычный режим" : "Включить бустер","Counter-Strike 2","Отклик мыши","Клипы и запись",
-         "Сохранить повтор","Папка клипов",root.sound ? "Выключить звук" : "Включить звук",Theme.dark ? "Светлая тема" : "Тёмная тема","Открыть NexaPC","Выйти"];
+        ["Open NexaPC",root.enabled-boost ? "Restore normal mode" : "Enable booster", "Counter-Strike 2", "Mouse response", "Clips & recording",
+         "Save replay","Open clips folder", root.sound ? "Mute notifications" : "Enable sound",Theme.dark ? "Light theme" : "Dark theme","Exit"] :
+        ["Открыть NexaPC",root.enabled-boost ? "Обычный режим" : "Включить бустер","Counter-Strike 2","Отклик мыши","Клипы и запись",
+         "Сохранить повтор","Папка клипов",root.sound ? "Выключить звук" : "Включить звук",Theme.dark ? "Светлая тема" : "Тёмная тема","Выйти"];
     // A re-shown HWND can lose its backing pixels while Slint still has a cached frame.
     // Alternate identical opaque layers so the software renderer presents the full panel.
     property <bool> repaint;
@@ -261,17 +261,17 @@ export component TrayPanel inherits Window {
     Rectangle {x:166px;y:15px;width:110px;height:24px;background:Theme.over;border-radius:12px;
         Label {horizontal-alignment:center;font-size:12px;text:(Theme.english ? "Boost  " : "Бустер  ") + root.boost;}
     }
-    for line in [162,274,351]: Rectangle {x:18px;width:256px;y:line*1px;height:1px;background:Theme.edge;}
+    for line in [197,309,386]: Rectangle {x:18px;width:256px;y:line*1px;height:1px;background:Theme.edge;}
     for label[i] in root.labels: Rectangle {
         x:9px;width:274px;height:33px;
-        y:54px + i*35px + (i>=3 ? 7px : 0px) + (i>=6 ? 7px : 0px) + (i>=8 ? 7px : 0px);
+        y:54px + i*35px + (i>=4 ? 7px : 0px) + (i>=7 ? 7px : 0px) + (i>=9 ? 7px : 0px);
         property <bool> active:root.cursor==i;
         background:self.active ? (i==9 ? #dc2626 : Theme.ink) : (i==0 ? Theme.over : transparent);
         property <color> tint:self.active ? (i==9 ? #fff : Theme.bg) : (i==9 ? #ef5555 : Theme.ink);
         border-radius:9px;
         Glyph {x:11px;width:16px;name:root.icons[i];colorize:parent.tint;}
         Label {x:39px;width:218px;text:label;color:parent.tint;font-weight:i==0 ? 600 : 500;}
-        if i==3 && root.recording: Rectangle {x:252px;width:7px;height:7px;border-radius:4px;background:#ef4444;}
+        if root.actions[i]=="clips" && root.recording: Rectangle {x:252px;width:7px;height:7px;border-radius:4px;background:#ef4444;}
         Tap {changed has-hover=>{if self.has-hover {root.cursor=i;}} clicked=>{root.choose(root.actions[i]);}}
     }
 }

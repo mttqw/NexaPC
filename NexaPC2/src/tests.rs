@@ -146,6 +146,13 @@ fn title_drag_and_reveal() {
     };
     assert!(energy(&mid, 575) < energy(&end, 575));
     assert_eq!(energy(&mid, 110), energy(&end, 110));
+    ui.set_release_version("0.6.2".into());
+    ui.set_release_notes(
+        "A new stable release is available.\n\n- Updated game profiles\n- Improved sidebar layout"
+            .into(),
+    );
+    let update_preview = frame(1551);
+    ui.set_release_version("".into());
     notice(&ui, "Ускорение включено", false);
     assert!(ui.get_alert_shown());
     frame(1560);
@@ -175,10 +182,7 @@ fn title_drag_and_reveal() {
                 .any(|row| row[920..953].iter().any(|p| p.r > 180))
         );
         export("NexaPC.png", &end);
-        ui.set_release_version("0.6.2".into());
-        ui.set_release_notes("A new stable release is available.\n\n- Updated game profiles\n- Improved sidebar layout".into());
-        export("update.png", &frame(1890));
-        ui.set_release_version("".into());
+        export("update.png", &update_preview);
         ui.set_zoom(true);
         ui.set_alert_shown(false);
         window.set_size(PhysicalSize::new(1366, 728));
@@ -385,13 +389,21 @@ fn tray_mouse_action() {
             .write_image_data(&rgb)
             .unwrap();
     }
-    let position = LogicalPosition::new(125., 140.);
-    let button = PointerEventButton::Left;
-    panel
-        .window()
-        .dispatch_event(WindowEvent::PointerPressed { position, button });
-    panel
-        .window()
-        .dispatch_event(WindowEvent::PointerReleased { position, button });
-    assert_eq!(&*action.borrow(), "mouse");
+    for (y, expected) in [
+        (70., "open"),
+        (105., "boost"),
+        (175., "mouse"),
+        (217., "clips"),
+        (406., "exit"),
+    ] {
+        let position = LogicalPosition::new(125., y);
+        let button = PointerEventButton::Left;
+        panel
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        panel
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        assert_eq!(&*action.borrow(), expected);
+    }
 }
