@@ -95,6 +95,9 @@ class Service:
         self.last_token = None
         self.dirty = True
         self.end_metrics = threading.Event()
+        self.deferred = {}
+        self.awaiting_games = not isolated
+        self.quiet = False
         for i,cls in enumerate(PAGES):
             self.pages[i] = cls(self)
         self.help_panel = HelpPanel(self)
@@ -110,6 +113,80 @@ class Service:
                 self.after(4000,self.ensure_tray)
             threading.Thread(target=self.metrics,daemon=True).start()
 
+    def set_quiet(self, enabled):
+        self.persist(quiet_match=enabled)
+        self.refresh_quiet()
+
+    def sync_quiet(self):
+        self.awaiting_games = False
+        self.refresh_quiet()
+
+    def refresh_quiet(self):
+        self.quiet = bool(self.settings.get("quiet_match") and self.sessions.pids)
+        if self.defer_checks or self.exiting:
+            return
+        for key in list(self.deferred):
+            if key == "auto-scan" and {"storage","games","rust-warm","rust-profile"}.intersection(self.jobs):
+                continue
+            self.deferred.pop(key)()
+
+    @property
+    def defer_checks(self):
+        return self.quiet or (self.awaiting_games and self.settings.get("quiet_match",False))
+
+    def auto_scan(self):
+        if self.defer_checks:
+            self.deferred["auto-scan"] = self.auto_scan
+        else:
+            self.page(0).scan()
+
+    def tray_summary(self):
+        def label(ru,en,uk):
+            return uk if language.ukrainian else en if language.english else ru
+
+        pids = self.sessions.pids
+        owner = self.sessions.auto_owner
+        key = owner[0] if owner and pids.get(owner[0]) == owner[1] else next(iter(pids), None)
+        names = {"cs2":"Counter-Strike 2","rust":"Rust","wot":"World of Tanks","pubg":"PUBG"}
+        game = names.get(key) or (Path(key.removeprefix("exe:")).name if key else
+                                  label("Игра не обнаружена","No game detected","Гру не виявлено"))
+        if len(pids)>1:
+            game += f"  +{len(pids)-1}"
+        effects = []
+        if "boost" in self.jobs:
+            effects.append(label("Смена режима…","Switching mode…","Зміна режиму…"))
+        else:
+            state = self.booster.state
+            actions = state.get("actions",[])
+            targets = [a["task"] for a in actions if "gpu" not in a and a["priority"] is not None]
+            if not owner:
+                key = next((k for k,pid in pids.items() if any(t["pid"]==pid for t in targets)),key)
+                if key:
+                    game = names.get(key,Path(key.removeprefix("exe:")).name)
+                    if len(pids)>1:
+                        game += f"  +{len(pids)-1}"
+            if any(t["pid"]==pids.get(key) for t in targets):
+                effects.append("CPU ↑")
+            if self.latency.task and self.latency.task.pid==pids.get(key) and "frame" not in self.jobs:
+                effects.append("GPU ↑" if self.latency.saved is not None else "GPU High")
+            if state.get("power_applied"):
+                effects.append(label("Питание","Power plan","Живлення"))
+            if state.get("standby_cleared"):
+                effects.append("Standby ✓")
+            lowered = {a["task"]["pid"] for a in actions if "gpu" in a}
+            paused = sum(a["priority"] is None for a in actions)
+            if lowered:
+                effects.append(label("Фон","Apps","Фон")+f" ↓ {len(lowered)}")
+            if paused:
+                effects.append(label("Пауза","Paused","Пауза")+f" {paused}")
+            if state.get("mode")=="partial":
+                effects.append(label("Частично","Partial","Частково"))
+        if self.quiet:
+            effects.append(tr("Тихий матч"))
+        if not effects:
+            effects.append(label("Нет активных изменений","No active changes","Немає активних змін"))
+        return dict(detected_game=game,effects="  ·  ".join(effects),active=self.booster.active)
+
     def periodic_update(self):
         if self.exiting:
             return
@@ -123,6 +200,10 @@ class Service:
             if manual:
                 self.prompt_update(True)
             return
+        if not manual and self.defer_checks:
+            self.deferred["update"] = lambda: self.check_update(False)
+            return
+        self.deferred.pop("update",None)
         self.checking = True
         if manual:
             self.note("Проверка обновлений…")
@@ -385,6 +466,9 @@ class Service:
 
 
     def job(self,key,message,work,done=None,failed=None):
+        if key in {"cs2-maps","wot-maps","rust-assets"} and self.defer_checks:
+            self.deferred[key] = lambda: self.job(key,message,work,done,failed)
+            return
         critical = {"games","storage","rust-warm","rust-profile"}
         if key in critical and critical.intersection(self.jobs):
             return self.note("Дождитесь завершения операции с файлами")
@@ -406,6 +490,8 @@ class Service:
             else:
                 if failed: failed()
                 self.error("Ошибка загрузки или проверки обновления" if key=="update" else result)
+            if self.deferred:
+                self.refresh_quiet()
         def run():
             try: result = work()
             except Exception as error:
@@ -453,7 +539,7 @@ class Service:
         cores = psutil.cpu_count() or 1
         psutil.cpu_percent()
         while not self.end_metrics.is_set():
-            if self.hidden and self.latency.task:
+            if self.hidden and (self.latency.task or self.quiet):
                 self.end_metrics.wait(2)
                 continue
             disks = []
@@ -474,7 +560,7 @@ class Service:
             prior, usage = self.usage(owned,prior,max(0.001,now-last),cores)
             last = now
             self.call(self.update_metrics,disks,psutil.virtual_memory().percent,psutil.cpu_percent(),usage)
-            self.end_metrics.wait(2)
+            self.end_metrics.wait(8 if self.quiet else 2)
 
     def update_metrics(self,disks,ram,cpu,usage): send(english=language.english,disks=disks,ram=ram,cpu=cpu,nexa=usage)
 
@@ -496,7 +582,7 @@ class Service:
         if self.exiting: return
         if action == "tray-panel":
             send(event="tray-panel",x=message[0],y=message[1],
-                 active=self.booster.active,recording=self.replay.active)
+                 **self.tray_summary(),recording=self.replay.active)
         elif action == "open":
             self.hidden = False
             send(event="show")
@@ -621,6 +707,7 @@ class Service:
         state=dict(english=language.english,ukrainian=language.ukrainian,sound=self.settings.get("notification_sound",True),status=self.status,problem=self.problem,auto=self.automatic,busy=bool(self.jobs),
                    boost="…" if "boost" in self.jobs else ("Частично" if self.booster.state.get("mode")=="partial"
                    else "Вкл") if self.booster.active else "Выкл")
+        state.update(self.tray_summary())
         if state!=self.last_state:
             send(**state)
             self.last_state=state

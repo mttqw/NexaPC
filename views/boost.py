@@ -27,6 +27,13 @@ class BoostPage(Page):
         self.standby.configure(text="Очищать Standby List при включении", font=t.font(),
                                text_color=t.TEXT, width=295)
         self.standby.grid(row=2, column=0, sticky="w", pady=(8, 0))
+        if hasattr(app, "set_quiet"):
+            self.quiet = BooleanVar(value=app.settings.get("quiet_match", False))
+            toggle = t.check(row, self.quiet, lambda: app.set_quiet(self.quiet.get()))
+            toggle.configure(text="Тихий матч", font=t.font(), text_color=t.TEXT, width=180)
+            toggle.grid(row=3, column=0, sticky="w", pady=(8, 0))
+            t.label(row, "Во время игры откладывает автопроверки и снижает частоту опроса датчиков.",
+                    "small", t.MUTED).grid(row=4, column=0, columnspan=2, sticky="w")
         t.rule(mode, 2)
         row = self.row(mode, 3, (10, 10))
         t.label(row, "Автоускорение при запуске игр", bold=True).grid(row=0, column=0, sticky="w")

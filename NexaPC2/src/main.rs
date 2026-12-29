@@ -483,7 +483,7 @@ fn show_tray(panel: &TrayPanel, x: i32, y: i32) -> Result<()> {
         let place = || {
             let scale = window.scale_factor();
             let w = (292. * scale).round() as i32;
-            let h = (428. * scale).round() as i32;
+            let h = (488. * scale).round() as i32;
             let left = (x - w + 16).min(work.right - w - 6).max(work.left + 6);
             let top = if y - h - 8 >= work.top {
                 y - h - 8
@@ -546,6 +546,11 @@ impl Renderer {
         }
     }
     fn update(&mut self, ui: &MainWindow, mut v: Value, tx: &Tx) {
+        if let Some(game) = v["detected_game"].as_str() {
+            self.panel.set_detected_game(game.into());
+            self.panel.set_effects(string(&v["effects"]).into());
+            self.panel.set_enabled_boost(v["active"] == true);
+        }
         if let Some(number) = v["update"].as_str() {
             ui.set_release_version(number.into());
             ui.set_release_notes(string(&v["notes"]).into());
@@ -623,6 +628,7 @@ impl Renderer {
             ui.set_automatic(v["auto"] == true);
             ui.set_busy(v["busy"] == true);
             ui.set_boost(string(&v["boost"]).into());
+            self.panel.set_boost(ui.get_boost());
         }
         if v.get("disks").is_some() {
             ui.set_meters(meters(&v));

@@ -468,5 +468,7 @@
   "Выберите папку PUBG с подпапкой TslGame": "Choose the PUBG folder containing TslGame",
   "Сохранение настроек PUBG…": "Backing up PUBG settings…",
   "Копия сохранена. Откройте «Файлы» → «Копии».": "Backup saved. Open Files → Backups.",
-  "Папка пока не создана": "Folder not created yet"
+  "Папка пока не создана": "Folder not created yet",
+  "Тихий матч": "Quiet match",
+  "Во время игры откладывает автопроверки и снижает частоту опроса датчиков.": "During games, defer automatic checks and poll sensors less often."
 }

@@ -64,7 +64,7 @@ class Storage(Page):
         self.cache = app.game_cache
         self.cache_card()
         if not app.isolated:
-            self.after(400, self.scan)
+            self.after(400, getattr(app, "auto_scan", self.scan))
 
     def cache_card(self):
         card, header = self.card("Кэш игр на SSD", "boost")
@@ -145,6 +145,8 @@ class Storage(Page):
             self.app.note("* Часть файлов недоступна или является ссылками")
 
     def scan(self):
+        if hasattr(self.app, "deferred"):
+            self.app.deferred.pop("auto-scan", None)
         self.app.job("storage", "Поиск временных файлов…", cleaner.run, self.scanned)
 
     def clean(self):

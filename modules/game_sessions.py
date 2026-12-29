@@ -133,6 +133,8 @@ class Sessions:
             return
         previous = self.pids
         self.pids = running
+        if hasattr(self.app, "sync_quiet"):
+            self.app.sync_quiet()
         if hasattr(self.app, "sync_latency"):
             self.app.sync_latency()
         for key in list(previous):

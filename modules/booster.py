@@ -269,6 +269,7 @@ class Booster:
                 self.state["plan"] = previous
                 self.save()
                 self.api.set_plan(scheme)
+                self.state["power_applied"] = True
         except (OSError, subprocess.SubprocessError) as error:
             self.state["mode"] = "partial"
             self.save()
@@ -327,6 +328,7 @@ class Booster:
             if clear_standby and not priority_only:
                 try:
                     self.api.purge()
+                    self.state["standby_cleared"] = True
                 except OSError as error:
                     messages.append(f"Кэш ОЗУ не очищен: {error}")
             targets = {Path(g) for g in games}
@@ -406,6 +408,7 @@ class Booster:
             try:
                 self.api.set_plan(self.state["plan"])
                 self.state["plan"] = None
+                self.state.pop("power_applied", None)
             except (OSError, subprocess.SubprocessError) as error:
                 messages.append(str(error))
         if not self.state["plan"] and self.state.get("temporary"):

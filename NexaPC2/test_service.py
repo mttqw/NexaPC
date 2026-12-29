@@ -220,7 +220,7 @@ def test_tray_navigation(service,monkeypatch):
     sent=[]
     monkeypatch.setitem(service.note.__globals__,"send",lambda **kw:sent.append(kw))
     service.action("tray-panel",(-450,860))
-    assert sent[-1] == dict(event="tray-panel",x=-450,y=860,active=False,recording=False)
+    assert sent[-1] == dict(event="tray-panel",x=-450,y=860,recording=False,**service.tray_summary())
     service.hidden=True
     service.command(dict(op="tray-action",value="mouse"))
     assert service.current==4 and service.page(4).current_section=="monitor"
@@ -415,3 +415,49 @@ def test_pubg(service,tmp_path):
     with ZipFile(backup(saved,tmp_path/"backups")) as z:
         assert z.namelist()==["Input.ini"]
         assert z.read("Input.ini")==b"bind"
+
+
+def test_quiet_match_resume_and_hotkeys(service,monkeypatch):
+    from unittest.mock import Mock
+    scan, save, boost = Mock(), Mock(), Mock()
+    monkeypatch.setattr(service.page(0),"scan",scan)
+    monkeypatch.setattr(service.page(3),"save",save)
+    monkeypatch.setattr(service,"toggle_boost",boost)
+    service.awaiting_games=True
+    service.set_quiet(True)
+    service.auto_scan()
+    service.sessions.sync({"cs2":123,"pubg":456})
+    service.job("rust-assets","scan",Mock())
+    assert service.quiet and "rust-assets" in service.deferred
+    service.action("save")
+    service.action("boost")
+    save.assert_called_once()
+    boost.assert_called_once()
+    service.sessions.sync({"pubg":456})
+    assert service.quiet
+    scan.assert_not_called()
+    resume=Mock()
+    service.deferred["rust-assets"]=resume
+    service.sessions.sync({})
+    service.sessions.sync({})
+    assert not service.quiet
+    scan.assert_called_once()
+    resume.assert_called_once()
+
+def test_quiet_update_and_status(service, monkeypatch):
+    service.sessions.pids={"cs2":123}
+    service.set_quiet(True)
+    monkeypatch.setattr(service,"isolated",False)
+    service.check_update(False)
+    assert "update" in service.deferred and not service.checking
+    service.booster.state={"plan":"old","actions":[{"priority":32,"task":{"pid":123}},
+        {"gpu":False,"priority":32,"task":{"pid":75}},{"gpu":True,"priority":1,"task":{"pid":75}}]}
+    status=service.tray_summary()
+    assert status["detected_game"]=="Counter-Strike 2"
+    assert "CPU ↑" in status["effects"] and "Фон ↓ 1" in status["effects"]
+    assert "Питание" not in status["effects"]
+    service.booster.state["power_applied"]=True
+    assert "Питание" in service.tray_summary()["effects"]
+    service.deferred.clear()
+    service.set_quiet(False)
+    assert not service.quiet

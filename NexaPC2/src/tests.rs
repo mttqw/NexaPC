@@ -52,7 +52,8 @@ fn title_drag_and_reveal() {
     ui.set_version(version.into());
     ui.set_meters(meters(&json!({"disks":[["52.4 ГБ",0.43],["218.3 ГБ",0.27]],"ram":61,"cpu":24,"nexa":{"io":4,"ram":112,"cpu":0.4}})));
     let english = std::env::var_os("NEXA_EN_PREVIEW").is_some();
-    ui.global::<Theme>().set_ukrainian(std::env::var_os("NEXA_UK_PREVIEW").is_some());
+    ui.global::<Theme>()
+        .set_ukrainian(std::env::var_os("NEXA_UK_PREVIEW").is_some());
     if english {
         ui.global::<Theme>().set_english(true);
         ui.set_meters(meters(&json!({"english":true,"disks":[["52.4 GB",0.43],["218.3 GB",0.27]],"ram":61,"cpu":24,"nexa":{"io":4,"ram":112,"cpu":0.4}})));
@@ -375,12 +376,15 @@ fn tray_mouse_action() {
     panel.on_choose(move |name| *clicked.borrow_mut() = name.to_string());
     let english = std::env::var_os("NEXA_EN_PREVIEW").is_some();
     panel.global::<Theme>().set_english(english);
-    panel.set_boost(if english { "Off" } else { "Выкл" }.into());
+    panel.set_enabled_boost(true);
+    panel.set_boost(if english { "On" } else { "Вкл" }.into());
+    panel.set_detected_game("Counter-Strike 2".into());
+    panel.set_effects(if english { "CPU ↑  ·  GPU ↑  ·  Quiet match" } else { "CPU ↑  ·  GPU ↑  ·  Тихий матч" }.into());
     panel.set_sound(true);
-    window.set_size(PhysicalSize::new(292, 428));
+    window.set_size(PhysicalSize::new(292, 488));
     panel.show().unwrap();
     panel.invoke_prepare();
-    let mut pixels = vec![Rgb8Pixel::default(); 292 * 428];
+    let mut pixels = vec![Rgb8Pixel::default(); 292 * 488];
     window.draw_if_needed(|r| {
         r.render(&mut pixels, 292);
     });
@@ -389,7 +393,7 @@ fn tray_mouse_action() {
         let mut encoder = png::Encoder::new(
             fs::File::create(Path::new(&folder).join("tray.png")).unwrap(),
             292,
-            428,
+            488,
         );
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_depth(png::BitDepth::Eight);
@@ -400,11 +404,11 @@ fn tray_mouse_action() {
             .unwrap();
     }
     for (y, expected) in [
-        (70., "open"),
-        (105., "boost"),
-        (175., "mouse"),
-        (217., "clips"),
-        (406., "exit"),
+        (130., "open"),
+        (165., "boost"),
+        (235., "mouse"),
+        (277., "clips"),
+        (466., "exit"),
     ] {
         let position = LogicalPosition::new(125., y);
         let button = PointerEventButton::Left;
