@@ -593,7 +593,9 @@ class Service:
             else: self.quit_app()
         elif action == "exit": self.quit_app()
         elif action == "boost": self.toggle_boost()
-        elif action == "save": self.page(3).save()
+        elif action == "save":
+            if not self.page(3).capturing and (self.replay.active or "+" in self.settings.get("hotkey", "alt+f10")):
+                self.page(3).save()
         elif action == "error": self.error(message)
         elif action == "snip" and not self.hidden:
             send(event="print")

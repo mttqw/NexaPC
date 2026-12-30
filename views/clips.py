@@ -1,6 +1,9 @@
 import os
 import time
-from tkinter import messagebox
+from pathlib import Path
+import ctypes
+from tkinter import messagebox, BooleanVar, filedialog
+from modules.tray_hotkeys import pressed_shortcut, KEYS
 
 import theme as t
 from modules import clipper
@@ -37,18 +40,49 @@ class ClipsPage(Page):
         self.length.set(str(app.settings.get("seconds", 60)) + " с")
         self.length.grid(row=0, column=1, padx=12)
         t.label(row, "Горячая клавиша", color=t.MUTED).grid(row=0, column=2, sticky="e", padx=10)
-        self.hotkey = t.entry(row, "Alt+F10", width=132)
-        self.hotkey.insert(0, app.settings.get("hotkey", "alt+f10").upper())
+        self.capturing = False
+        self.hotkey = t.button(row, self.current_key(), self.bind_key, "outline", width=158)
         self.hotkey.grid(row=0, column=3)
-        t.button(row, "Задать", self.bind_key, "soft", width=78).grid(row=0, column=4, padx=(8, 0))
-        t.label(card, "H.264 NVENC   •   1080p   •   60 FPS   •   P4   •   Звук системы (WASAPI)",
-                "small", t.MUTED).grid(row=4, column=0, sticky="w", padx=16, pady=(0, 14))
+        self.change = t.button(row, "Задать", self.bind_key, "soft", width=95)
+        self.change.grid(row=0, column=4, padx=(8, 0))
+        row = self.row(card, 4, (0, 14), col=2)
+        t.label(row, "Качество записи", bold=True).grid(row=0, column=0)
+        profile = app.settings.get("clip_profile")
+        resolution, fps = (profile if profile in clipper.PROFILES else clipper.DEFAULT).split(" / ")
+        self.quality = t.combo(row, list(clipper.RESOLUTIONS), self.set_quality, 105)
+        self.quality.set(resolution)
+        self.quality.grid(row=0, column=1, padx=12)
+        self.fps = t.combo(row, ["30 FPS", "60 FPS", "120 FPS"], self.set_quality, 112)
+        self.fps.set(fps)
+        self.fps.grid(row=0, column=2, sticky="w")
+        self.hdr = BooleanVar(value=app.settings.get("clip_hdr", False))
+        self.hdr_switch = t.check(row, self.hdr, lambda: app.persist(clip_hdr=self.hdr.get()))
+        self.hdr_switch.configure(text="HDR → SDR", font=t.font(), text_color=t.TEXT, width=112)
+        self.hdr_switch.grid(row=0, column=3)
+        self.warning = t.label(card, "", "small", t.MUTED)
+        self.warning.grid(row=6, column=0, sticky="ew", padx=16, pady=(0,12))
+        self.quality_hint()
         row = self.row(card, 5, col=2)
         self.record = t.button(row, "Запустить буфер", self.toggle, symbol="record", width=183)
         self.record.grid(row=0, column=0)
         self.save_btn = t.button(row, "Сохранить повтор", self.save, "outline", width=174)
         self.save_btn.grid(row=0, column=1, padx=10)
-        t.label(row, "Запись продолжится в трее", "small", t.MUTED).grid(row=0, column=2, sticky="e")
+        self.snap = t.button(row, "Снимок HDR · 3 с", self.screenshot, "outline", width=166)
+        self.snap.grid(row=0, column=2, sticky="e")
+        auto, header = self.card("Автозапуск буфера", "video")
+        t.button(header, "Добавить .exe", self.add_exe, "outline", "plus", width=149).grid(row=0,column=2)
+        row = self.row(auto, 1, (0,10))
+        self.options = {}
+        for i, (key, name) in enumerate([("cs2","Counter-Strike 2"), ("wot","World of Tanks"),
+                                         ("rust","Rust"), ("pubg","PUBG")]):
+            var = self.options[key] = BooleanVar(value=key in app.settings.get("clip_games", []))
+            control = t.check(row, var, self.choose_games)
+            control.configure(text=name, font=t.font(), text_color=t.TEXT, width=165 if i<2 else 100)
+            control.grid(row=0, column=i, sticky="w", padx=(0,8))
+        self.exes = self.row(auto, 2, (0,4))
+        self.show_exes()
+        t.label(auto, "Запись экрана и звука до выхода из последней выбранной игры. Ручной буфер останется включён.",
+                "small", t.MUTED).grid(row=3,column=0,sticky="ew",padx=16,pady=(0,14))
         library, header = self.card("Сохранённые клипы", "folder")
         t.button(header, "Обновить", self.refresh, "quiet", width=99).grid(row=0, column=2)
         t.button(header, "Открыть папку", self.open_folder, "outline", "folder", width=158).grid(
@@ -90,7 +124,51 @@ class ClipsPage(Page):
             self.app.call(self.bar.set, value)
         self.app.job("ffmpeg", "Установка FFmpeg 9.1…",
                      lambda: clipper.install(progress, self.bin),
-                     lambda _: self.sync(), self.sync)
+                     self.installed, self.sync)
+
+    def installed(self, _):
+        self.sync()
+        self.app.sessions.replay_requested.clear()
+        self.app.sessions.sync_replay()
+
+    def choose_games(self):
+        self.app.persist(clip_games=[k for k,v in self.options.items() if v.get()])
+        self.app.sessions.sync_replay()
+
+    def add_exe(self):
+        path = filedialog.askopenfilename(parent=self.app, filetypes=[("Игры", "*.exe")])
+        if path and Path(path).suffix.lower() == ".exe":
+            self.set_exes([*self.app.settings.get("clip_exes", []), path])
+
+    def set_exes(self, paths):
+        self.app.persist(clip_exes=[str(p) for p in dict.fromkeys(map(Path,paths))])
+        self.show_exes()
+        self.app.sessions.sync_replay()
+
+    def show_exes(self):
+        clear(self.exes)
+        paths = self.app.settings.get("clip_exes", [])
+        for i, path in enumerate(paths):
+            t.label(self.exes, short(path, 65), "small", t.MUTED).grid(row=i,column=0,sticky="w")
+            t.button(self.exes, "Убрать", lambda p=path: self.set_exes([v for v in paths if v!=p]),
+                     "quiet", width=94).grid(row=i,column=1)
+
+    def screenshot(self):
+        self.app.job("hdr-shot", "Снимок основного экрана через 3 секунды", self.replay.screenshot,
+                     lambda path: self.app.note("Сохранено в " + str(path)))
+
+    def profile(self):
+        return self.quality.get() + " / " + self.fps.get()
+
+    def set_quality(self, _):
+        self.app.persist(clip_profile=self.profile())
+        self.quality_hint()
+
+    def quality_hint(self):
+        self.warning.configure(text=(
+            "4K / 120 FPS — тестовый режим. Возможны пропуски кадров. На Full HD картинка масштабируется."
+            if self.profile() == "4K / 120 FPS" else
+            "HDR → SDR и снимок HDR используйте только при включённом HDR в Windows."))
 
     def sync(self):
         active, ready = self.replay.active, self.ready()
@@ -110,6 +188,9 @@ class ClipsPage(Page):
                               hover_color=t.DANGER_HOVER if active else t.HOVER,
                               state="normal" if ready or active else "disabled")
         self.save_btn.configure(state="normal" if active else "disabled")
+        self.snap.configure(state="normal" if ready else "disabled")
+        for control in (self.quality, self.fps, self.hdr_switch):
+            control.configure(state="disabled" if active else "normal")
         self.length.configure(state="disabled" if active else "normal")
 
         if self.timer:
@@ -129,26 +210,59 @@ class ClipsPage(Page):
     def set_duration(self, value):
         self.app.persist(seconds=int(value.split()[0]))
 
+    def current_key(self):
+        return self.app.settings.get("hotkey", "alt+f10").upper()
+
     def bind_key(self):
-        key = self.hotkey.get().strip().lower().replace(" ", "")
-        if key == self.app.settings.get("hotkey", "alt+f10"):
-            return self.app.note("Сочетание уже используется для сохранения")
-        if set(key.split("+")) == {"ctrl", "shift", "b"}:
-            return self.app.error("Ctrl+Shift+B используется бустером")
+        if self.capturing:
+            self.after_cancel(self.key_timer)
+            return self.finish_key("cancel")
+        self.capturing = True
+        self.pending_key = None
+        self.hotkey.configure(text="Клавиша или комбо…")
+        self.change.configure(text="Отмена")
+        self.until = time.monotonic() + 10
+        self.key_timer = self.after(25, self.read_key)
+
+    def read_key(self):
+        hwnd = getattr(t, "window", None)
+        if (self.app.current != 3 or time.monotonic() >= self.until or
+                (hwnd and ctypes.windll.user32.GetForegroundWindow() != hwnd)):
+            return self.finish_key("cancel")
+        if self.pending_key:
+            vk = KEYS[self.pending_key.split("+")[-1]]
+            if not ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000:
+                return self.finish_key(self.pending_key)
+        else:
+            key = pressed_shortcut()
+            if key == "cancel":
+                return self.finish_key(key)
+            if key:
+                self.pending_key = key
+                self.hotkey.configure(text=key.upper())
+        self.key_timer = self.after(25, self.read_key)
+
+    def finish_key(self, key):
+        self.capturing = False
+        self.change.configure(text="Задать")
         try:
-            self.app.tray.bind("save", key)
-            self.app.persist(hotkey=key)
-            self.app.note("Сохранение повтора — " + key.upper())
+            if key != "cancel":
+                self.app.tray.bind("save", key)
+                self.app.persist(hotkey=key)
+                self.app.note("Сохранение повтора — " + key.upper(), notify=True)
         except Exception as error:
             self.app.error(error)
+        self.hotkey.configure(text=self.current_key())
 
     def toggle(self):
+        if "replay" in self.app.jobs:
+            return
         if self.replay.active:
             self.app.job("replay", "Остановка записи…", self.replay.stop, lambda _: self.sync())
         else:
             def failed(message):
                 self.app.call(self.failed, message)
-            self.replay.start(int(self.length.get().split()[0]), failed)
+            self.replay.start(int(self.length.get().split()[0]), failed, self.profile(), self.hdr.get())
             self.sync()
             self.app.note("Идёт запись основного экрана и системного звука")
 
@@ -187,7 +301,7 @@ class ClipsPage(Page):
         self.clips = clips
         if not files:
             t.label(self.table, "Пока нет клипов", bold=True).grid(row=0, column=0, pady=(14, 4))
-            t.label(self.table, f"Запустите буфер и нажмите {self.hotkey.get()} во время игры.",
+            t.label(self.table, f"Запустите буфер и нажмите {self.current_key()} во время игры.",
                     color=t.MUTED).grid(row=1, column=0, pady=(0, 16))
         else:
             self.page_number = 0

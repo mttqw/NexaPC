@@ -461,3 +461,50 @@ def test_quiet_update_and_status(service, monkeypatch):
     service.deferred.clear()
     service.set_quiet(False)
     assert not service.quiet
+
+def test_clip_controls(service,monkeypatch):
+    from unittest.mock import Mock
+    page=service.page(3)
+    service.select(3)
+    service.tray=Mock()
+    page.bind_key()
+    assert page.capturing
+    page.finish_key("ctrl+f9")
+    service.tray.bind.assert_called_once_with("save","ctrl+f9")
+    assert service.settings["hotkey"]=="ctrl+f9"
+    page.quality.interact("4K")
+    page.fps.interact("120 FPS")
+    assert service.settings["clip_profile"]=="4K / 120 FPS"
+    assert "тестовый" in page.warning.cget("text")
+    page.hdr_switch.interact("")
+    assert service.settings["clip_hdr"]
+    page.options["pubg"].set(True)
+    page.choose_games()
+    assert service.settings["clip_games"]==["pubg"]
+    service.render()
+
+def test_save_single_key_capture_and_restore(service,monkeypatch):
+    from unittest.mock import Mock
+    from modules import tray_hotkeys
+    page=service.page(3)
+    service.select(3)
+    service.tray=Mock()
+    pressed={120}
+    monkeypatch.setattr(tray_hotkeys.ct.windll.user32,"GetAsyncKeyState",lambda key:32768 if key in pressed else 0)
+    page.bind_key()
+    page.read_key()
+    assert page.capturing and page.pending_key=="f9"
+    pressed.clear()
+    page.read_key()
+    assert not page.capturing and service.settings["hotkey"]=="f9"
+    service.tray.bind.assert_called_once_with("save","f9")
+    page.save=Mock()
+    service.action("save")
+    page.save.assert_not_called()
+    service.replay=Mock(active=True)
+    service.action("save")
+    page.save.assert_called_once()
+    page.bind_key()
+    pressed.add(27)
+    page.read_key()
+    assert not page.capturing and service.settings["hotkey"]=="f9"

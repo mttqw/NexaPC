@@ -470,5 +470,16 @@
   "Копия сохранена. Откройте «Файлы» → «Копии».": "Backup saved. Open Files → Backups.",
   "Папка пока не создана": "Folder not created yet",
   "Тихий матч": "Quiet match",
-  "Во время игры откладывает автопроверки и снижает частоту опроса датчиков.": "During games, defer automatic checks and poll sensors less often."
+  "Во время игры откладывает автопроверки и снижает частоту опроса датчиков.": "During games, defer automatic checks and poll sensors less often.",
+  "Автозапуск буфера": "Automatic replay buffer",
+  "Качество записи": "Recording quality",
+  "Запись экрана и звука до выхода из последней выбранной игры. Ручной буфер останется включён.": "Screen and audio capture stops after the last selected game closes. Manual recording stays on.",
+  "Клавиша или комбо…": "Key or shortcut…",
+  "Сочетание занято. Выберите другое": "Shortcut in use. Choose another one.",
+  "Выберите клавишу или сочетание с Ctrl, Alt или Shift": "Choose a key or a shortcut with Ctrl, Alt or Shift.",
+  "Ctrl+Shift+B используется бустером": "Ctrl+Shift+B is reserved for Game Booster",
+  "Снимок HDR · 3 с": "HDR shot · 3 sec",
+  "Снимок основного экрана через 3 секунды": "Capturing the main display in 3 seconds",
+  "4K / 120 FPS — тестовый режим. Возможны пропуски кадров. На Full HD картинка масштабируется.": "4K / 120 FPS is experimental. Frames may drop. Full HD is upscaled.",
+  "HDR → SDR и снимок HDR используйте только при включённом HDR в Windows.": "Use HDR → SDR and HDR screenshots only when Windows HDR is on."
 }

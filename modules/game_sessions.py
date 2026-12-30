@@ -70,6 +70,7 @@ class Sessions:
         self.last_packet = 0
         self.clip_timer = None
         self.replay_owner = None
+        self.replay_requested = set()
         self.end = threading.Event()
         self.lock = threading.Lock()
 
@@ -86,7 +87,8 @@ class Sessions:
                 with self.lock:
                     games = self.games.copy()
                 try:
-                    running = processes(games, self.listed())
+                    extra = listed_targets({"executables": self.app.settings.get("clip_exes", [])})
+                    running = processes(games, self.listed() | extra)
                 except (OSError, psutil.Error):
                     logging.exception("Game detection")
                     continue
@@ -143,15 +145,14 @@ class Sessions:
                 self.pending_measure.discard(key)
                 self.stop_monitor(key)
                 if key == "cs2":
-                    self.stop_owned_replay()
+                    self.cancel_highlight()
                 elif key == "wot" and key in self.views:
                     self.views[key].read_battles()
         for key in running:
             if previous.get(key) != running[key]:
                 if self.option(key, "measure"):
                     self.pending_measure.add(key)
-                if key == "cs2" and self.gsi:
-                    self.start_replay()
+        self.sync_replay()
         self.boost_sync()
         # Wait for the profile before recording the first frames of an auto test.
         if "boost" not in self.app.jobs:
@@ -252,7 +253,8 @@ class Sessions:
     def toggle_clips(self):
         if self.gsi:
             old, self.gsi = self.gsi, None
-            self.stop_owned_replay()
+            self.cancel_highlight()
+            self.sync_replay()
             self.last_packet = 0
             self.app.job("gsi", "Остановка приёмника…", old.close)
             return
@@ -269,25 +271,42 @@ class Sessions:
 
         def opened(receiver):
             self.gsi = receiver
-            if "cs2" in self.pids:
-                self.start_replay()
+            self.sync_replay()
             self.views["cs2"].status()
 
         self.app.job("gsi", "Подключение CS2 GSI…", listen, opened)
 
-    def start_replay(self):
-        if not self.app.replay.active and "replay" not in self.app.jobs:
-            self.app.page(3).toggle()
-            self.replay_owner = self.app.replay.thread
-
-    def stop_owned_replay(self):
+    def cancel_highlight(self):
         if self.clip_timer:
             self.app.after_cancel(self.clip_timer)
             self.clip_timer = None
+
+    def sync_replay(self):
+        if self.app.exiting or "replay" in self.app.jobs:
+            return
+        selected = set(self.app.settings.get("clip_games", []))
+        extra = listed_targets({"executables": self.app.settings.get("clip_exes", [])})
+        selected.update(extra)
+        selected.update(k for k, game in self.games.items() if game.exe in extra.values())
+        if self.gsi:
+            selected.add("cs2")
+        wanted = {(k, pid) for k, pid in self.pids.items() if k in selected}
+        if not wanted and not self.replay_requested and self.replay_owner is None:
+            return
+        # Only a new game session can restart a manually stopped buffer.
+        entered = wanted - self.replay_requested
+        self.replay_requested = wanted
         replay = self.app.replay
-        if self.replay_owner and self.replay_owner is replay.thread and replay.active:
-            self.app.page(3).toggle()
-        self.replay_owner = None
+        if entered and not replay.active:
+            try:
+                self.app.page(3).toggle()
+                self.replay_owner = replay.thread
+            except (OSError, ValueError) as exc:
+                self.app.error(str(exc))
+        elif not wanted and "save" not in self.app.jobs:
+            if self.replay_owner is not None and self.replay_owner is replay.thread and replay.active:
+                self.app.page(3).toggle()
+            self.replay_owner = None
 
     def packet(self, killed):
         if not self.gsi or self.app.exiting or "cs2" not in self.pids:
