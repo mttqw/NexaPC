@@ -21,7 +21,7 @@ class Storage(Page):
         t.rule(card, 1)
         rows = self.row(card, 2, (8, 8), 2)
         for i, (key, (name, hint)) in enumerate(cleaner.GROUPS.items()):
-            var = self.selected[key] = BooleanVar(value=key != "bin")
+            var = self.selected[key] = BooleanVar(value=key not in ("bin", "amd"))
             control = t.check(rows, var, self.total)
             control.grid(row=i, column=0, sticky="w", padx=(0, 10), pady=7)
             text = t.label(rows, name, cursor="hand2")

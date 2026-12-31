@@ -328,7 +328,7 @@ class GamePage(Page):
         self.gsi_status = t.label(row, bold=True)
         self.gsi_status.grid(row=0, column=0, sticky="w")
         t.button(row, "Экспорт GSI", self.export_events, "outline", "download", width=142).grid(row=0, column=1)
-        t.label(card, "Записываются основной экран и системный звук через NVENC. Нужен файл GSI в game\\csgo\\cfg.",
+        t.label(card, "Записываются основной экран и системный звук через NVENC или AMF. Нужен файл GSI в game\\csgo\\cfg.",
                 "small", t.MUTED, wraplength=620, justify="left").grid(row=2, column=0, padx=16, pady=(0, 12), sticky="w")
 
     def export_events(self):

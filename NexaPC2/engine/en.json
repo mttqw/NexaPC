@@ -101,7 +101,6 @@
   "Включить автоклипы": "Auto-clip kills",
   "Автоклипы выключены": "Auto-clipping off",
   "Экспорт GSI": "Export GSI",
-  "Записываются основной экран и системный звук через NVENC. Нужен файл GSI в game\\csgo\\cfg.": "NVENC captures the main screen and system audio. Place the GSI file in game\\csgo\\cfg.",
   "Графика · RTX 3050 6 ГБ": "Graphics · RTX 3050 6 GB",
   "Перечитать": "Reload",
   "Укажите путь к игре": "Set the game path",
@@ -481,5 +480,14 @@
   "Снимок HDR · 3 с": "HDR shot · 3 sec",
   "Снимок основного экрана через 3 секунды": "Capturing the main display in 3 seconds",
   "4K / 120 FPS — тестовый режим. Возможны пропуски кадров. На Full HD картинка масштабируется.": "4K / 120 FPS is experimental. Frames may drop. Full HD is upscaled.",
-  "HDR → SDR и снимок HDR используйте только при включённом HDR в Windows.": "Use HDR → SDR and HDR screenshots only when Windows HDR is on."
+  "HDR → SDR и снимок HDR используйте только при включённом HDR в Windows.": "Use HDR → SDR and HDR screenshots only when Windows HDR is on.",
+  "Кодировщик": "Encoder",
+  "Авто": "Auto",
+  "Шейдеры AMD": "AMD shaders",
+  "Проверка кодировщика…": "Checking encoder…",
+  "Записываются основной экран и системный звук через NVENC или AMF. Нужен файл GSI в game\\csgo\\cfg.": "NVENC or AMF captures your main display and system audio. Place the GSI file in game\\csgo\\cfg.",
+  "Сначала включите буфер на вкладке «Клиппер»": "Start the buffer in Clips first.",
+  "NVENC и AMF недоступны. Проверьте драйвер и качество записи.": "NVENC and AMF are unavailable. Check the driver and recording quality.",
+  "AMD AMF недоступен. Проверьте драйвер Radeon или выберите другое качество.": "AMD AMF unavailable. Check the Radeon driver or choose another recording quality.",
+  "NVENC недоступен. Проверьте драйвер NVIDIA или выберите другое качество.": "NVENC unavailable. Check the NVIDIA driver or choose another recording quality."
 }

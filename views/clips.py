@@ -60,9 +60,16 @@ class ClipsPage(Page):
         self.hdr_switch.configure(text="HDR → SDR", font=t.font(), text_color=t.TEXT, width=112)
         self.hdr_switch.grid(row=0, column=3)
         self.warning = t.label(card, "", "small", t.MUTED)
-        self.warning.grid(row=6, column=0, sticky="ew", padx=16, pady=(0,12))
+        self.warning.grid(row=7, column=0, sticky="ew", padx=16, pady=(0,12))
         self.quality_hint()
-        row = self.row(card, 5, col=2)
+        row = self.row(card, 5, (0, 14), col=2)
+        t.label(row, "Кодировщик", bold=True).grid(row=0, column=0)
+        self.encoder = t.combo(row, list(clipper.ENCODERS.values()), self.set_encoder, 168)
+        self.encoder.set(clipper.ENCODERS.get(app.settings.get("clip_encoder"), "Авто"))
+        self.encoder.grid(row=0, column=1, padx=12)
+        self.codec = t.label(row, "H.264  ·  NVENC / AMF", "small", t.MUTED)
+        self.codec.grid(row=0, column=2, sticky="e")
+        row = self.row(card, 6, col=2)
         self.record = t.button(row, "Запустить буфер", self.toggle, symbol="record", width=183)
         self.record.grid(row=0, column=0)
         self.save_btn = t.button(row, "Сохранить повтор", self.save, "outline", width=174)
@@ -77,8 +84,9 @@ class ClipsPage(Page):
                                          ("rust","Rust"), ("pubg","PUBG")]):
             var = self.options[key] = BooleanVar(value=key in app.settings.get("clip_games", []))
             control = t.check(row, var, self.choose_games)
-            control.configure(text=name, font=t.font(), text_color=t.TEXT, width=165 if i<2 else 100)
-            control.grid(row=0, column=i, sticky="w", padx=(0,8))
+            row.grid_columnconfigure(i, weight=1, uniform="replay_games")
+            control.configure(text=name, font=t.font(), text_color=t.TEXT, width=1)
+            control.grid(row=0, column=i, sticky="ew", padx=(0,8))
         self.exes = self.row(auto, 2, (0,4))
         self.show_exes()
         t.label(auto, "Запись экрана и звука до выхода из последней выбранной игры. Ручной буфер останется включён.",
@@ -160,6 +168,10 @@ class ClipsPage(Page):
     def profile(self):
         return self.quality.get() + " / " + self.fps.get()
 
+    def set_encoder(self, label):
+        key = next(k for k,v in clipper.ENCODERS.items() if v == label)
+        self.app.persist(clip_encoder=key)
+
     def set_quality(self, _):
         self.app.persist(clip_profile=self.profile())
         self.quality_hint()
@@ -189,7 +201,8 @@ class ClipsPage(Page):
                               state="normal" if ready or active else "disabled")
         self.save_btn.configure(state="normal" if active else "disabled")
         self.snap.configure(state="normal" if ready else "disabled")
-        for control in (self.quality, self.fps, self.hdr_switch):
+        self.codec.configure(text="H.264  ·  NVENC / AMF")
+        for control in (self.encoder, self.quality, self.fps, self.hdr_switch):
             control.configure(state="disabled" if active else "normal")
         self.length.configure(state="disabled" if active else "normal")
 
@@ -204,6 +217,8 @@ class ClipsPage(Page):
             self.timer = None
             self.sync()
             return
+        name = clipper.ENCODERS.get(self.replay.encoder)
+        self.codec.configure(text="H.264  ·  " + name if name else "Проверка кодировщика…")
         self.indicator.configure(text=f"●   Запись   {self.replay.buffered} / {self.replay.seconds} с")
         self.timer = self.after(500, self.update_timer)
 
@@ -262,7 +277,8 @@ class ClipsPage(Page):
         else:
             def failed(message):
                 self.app.call(self.failed, message)
-            self.replay.start(int(self.length.get().split()[0]), failed, self.profile(), self.hdr.get())
+            self.replay.start(int(self.length.get().split()[0]), failed, self.profile(), self.hdr.get(),
+                              self.app.settings.get("clip_encoder", "auto"))
             self.sync()
             self.app.note("Идёт запись основного экрана и системного звука")
 
@@ -272,7 +288,7 @@ class ClipsPage(Page):
 
     def save(self):
         if not self.replay.active:
-            self.app.note("Сначала включите буфер на вкладке «Клиппер (NVENC)»", notify=True)
+            self.app.note("Сначала включите буфер на вкладке «Клиппер»", notify=True)
             return
         self.app.job("save", "Сохранение повтора…", self.replay.save, self.saved)
 

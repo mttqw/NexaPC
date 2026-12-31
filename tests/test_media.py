@@ -170,3 +170,25 @@ def test_scrgb_highlights_and_neutral_gray(ff):
     assert red==result.stdout[1:24:3]==result.stdout[2:24:3]
     assert all(a<b for a,b in zip(red,red[1:]))
     assert red[-1]<255 and 232<red[5]<245
+
+@pytest.mark.parametrize("profile",video.PROFILES)
+@pytest.mark.parametrize("hdr,native",[(True,False),(False,False),(False,True),(True,True)])
+def test_amd_no_nvidia_dependency(profile,hdr,native):
+    args=video.capture_args("ffmpeg",48000,2,native,profile,hdr,True,"amf")
+    assert "h264_amf" in args and "-forced_idr" in args
+    assert not any(x in " ".join(args) for x in ("cuda","nvenc","-no-scenecut","-forced-idr"))
+    assert "0:a" in args if hdr else "1:a" in args
+    assert args[args.index("-g")+1]==str(video.PROFILES[profile][2])
+
+def test_amd_auto_selection(monkeypatch):
+    from threading import Event
+    from unittest.mock import Mock
+    run=Mock(side_effect=[Mock(returncode=1),Mock(returncode=0),Mock(returncode=1)])
+    monkeypatch.setattr(video.subprocess,"run",run)
+    stop=Event()
+    assert video.select_encoder("ffmpeg","auto",video.DEFAULT,stop)=="amf"
+    with pytest.raises(RuntimeError,match="Radeon"):
+        video.select_encoder("ffmpeg","amf",video.DEFAULT,stop)
+    stop.set()
+    assert video.select_encoder("ffmpeg","auto",video.DEFAULT,stop) is None
+    assert [c.args[0][c.args[0].index("-c:v")+1] for c in run.call_args_list]==["h264_nvenc","h264_amf","h264_amf"]

@@ -508,3 +508,24 @@ def test_save_single_key_capture_and_restore(service,monkeypatch):
     pressed.add(27)
     page.read_key()
     assert not page.capturing and service.settings["hotkey"]=="f9"
+
+def test_encoder_choice(service):
+    page=service.page(3)
+    assert page.encoder.get()=="Авто"
+    for label,key in [("AMD AMF","amf"),("NVIDIA NVENC","nvenc"),("Авто","auto")]:
+        page.encoder.interact(label)
+        assert service.settings["clip_encoder"]==key
+    assert not service.page(0).selected["amd"].get()
+
+@pytest.mark.parametrize("width", [740, 876, 1640])
+def test_replay_games_equal_spacing(service, width):
+    service.width = width
+    service.select(3)
+    service.render()
+    games = [v for v in service.last_frame[1] if v["kind"] == "check" and
+             v["text"] in ("Counter-Strike 2", "World of Tanks", "Rust", "PUBG")]
+    assert len(games) == 4
+    steps = [right["x"] - left["x"] for left, right in zip(games, games[1:])]
+    assert max(steps) - min(steps) <= 1
+    assert games[0]["w"] >= 140
+    assert games[-1]["x"] + games[-1]["w"] <= width

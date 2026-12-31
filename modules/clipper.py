@@ -112,16 +112,60 @@ def pcm_input(rate, channels):
             "-probesize", "4096", "-analyzeduration", "0", "-i", "pipe:0"]
 
 
-def capture_args(exe, rate, channels, native=True, profile=DEFAULT, hdr=False, widescreen=False):
+ENCODERS = {"auto": "Авто", "nvenc": "NVIDIA NVENC", "amf": "AMD AMF"}
+
+
+def codec_options(encoder, fps, mbps):
+    if encoder == "amf":
+        options = ["-c:v", "h264_amf", "-usage", "lowlatency", "-quality",
+                   "speed" if fps == 120 else "balanced", "-forced_idr", "1", "-aud", "1"]
+    elif encoder == "nvenc":
+        options = ["-c:v", "h264_nvenc", "-preset", "p1" if fps == 120 else "p4",
+                   "-tune", "ll", "-no-scenecut", "1", "-forced-idr", "1"]
+    else:
+        raise ValueError(encoder)
+    return options + ["-rc", "cbr", "-b:v", f"{mbps}M", "-maxrate", f"{mbps}M",
+                      "-bufsize", f"{2*mbps}M", "-g", str(fps), "-bf", "0"]
+
+
+def select_encoder(exe, preference, profile, stop):
+    # Listing codecs only proves FFmpeg was built with support. Open a real
+    # session at the selected resolution before starting desktop/audio capture.
+    w, h, fps, mbps = PROFILES[profile]
+    for name in (("nvenc", "amf") if preference == "auto" else (preference,)):
+        if stop.is_set():
+            return None
+        args = [str(exe), "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+                f"color=black:size={w}x{h}:rate={fps},format=nv12",
+                "-frames:v", "2", *codec_options(name, fps, mbps), "-f", "null", "-"]
+        try:
+            result = subprocess.run(args, capture_output=True, timeout=6, creationflags=FLAGS)
+        except subprocess.TimeoutExpired:
+            continue
+        if result.returncode == 0:
+            return name
+    raise RuntimeError({
+        "auto": "NVENC и AMF недоступны. Проверьте драйвер и качество записи.",
+        "amf": "AMD AMF недоступен. Проверьте драйвер Radeon или выберите другое качество.",
+        "nvenc": "NVENC недоступен. Проверьте драйвер NVIDIA или выберите другое качество.",
+    }[preference])
+
+
+def capture_args(exe, rate, channels, native=True, profile=DEFAULT, hdr=False, widescreen=False,
+                 encoder="nvenc"):
     width, height, fps, mbps = PROFILES[profile]
-    preset = "p1" if fps == 120 else "p4"
     video = f"ddagrab=output_idx=0:framerate={fps}:draw_mouse=1"
     if hdr:
         video = hdr_lut(display_white()) + ",scale=out_color_matrix=bt709,format=nv12"
+    elif encoder == "amf":
+        # System memory also works when the display and encoder use different adapters.
+        video += ",hwdownload,format=bgra"
+        if native:
+            video += ",format=nv12"
     elif not native:
         video += ",hwdownload,format=bgra"
     if not native:
-        if widescreen:
+        if widescreen and encoder == "nvenc":
             video += f",format=nv12,hwupload_cuda,scale_cuda={width}:{height}:interp_algo=bilinear"
         else:
             video += (f",scale={width}:{height}:flags=fast_bilinear:force_original_aspect_ratio=decrease:force_divisible_by=2"
@@ -131,11 +175,10 @@ def capture_args(exe, rate, channels, native=True, profile=DEFAULT, hdr=False, w
         *(["-f", "nut", "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:0"] if hdr
           else ["-f", "lavfi", "-i", video]),
         *([] if hdr else pcm_input(rate, channels)),
-        "-map", "0:v", "-map", "0:a" if hdr else "1:a", "-c:v", "h264_nvenc", "-preset", preset,
+        "-map", "0:v", "-map", "0:a" if hdr else "1:a", *codec_options(encoder, fps, mbps),
         *(["-vf", video, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"] if hdr else []),
-        "-tune", "ll", "-rc", "cbr", "-b:v", f"{mbps}M", "-maxrate", f"{mbps}M", "-bufsize", f"{2*mbps}M",
-        "-r", str(fps), "-fps_mode", "cfr", "-g", str(fps), "-bf", "0", "-no-scenecut", "1",
-        "-force_key_frames", "expr:gte(t,n_forced*1)", "-forced-idr", "1",
+        "-r", str(fps), "-fps_mode", "cfr",
+        "-force_key_frames", "expr:gte(t,n_forced*1)",
         "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k", "-shortest",
         "-f", "segment", "-segment_time", "1", "-segment_format", "mpegts",
         "-reset_timestamps", "1", "%010d.ts",
@@ -242,6 +285,7 @@ class Replay:
         self.stop_event = threading.Event()
         self.thread = None
         self.ring = None
+        self.encoder = None
         self.seconds = 60
         self.buffered = 0
 
@@ -260,13 +304,17 @@ class Replay:
                  "-frames:v", "1", "-update", "1", str(output)], data=frame)
         return output
 
-    def start(self, seconds, failed, profile=DEFAULT, hdr=False):
+    def start(self, seconds, failed, profile=DEFAULT, hdr=False, encoder="auto"):
         if self.active or seconds not in (30, 60, 120):
             raise ValueError("Нельзя изменить активный буфер")
         if not self.exe.is_file():
             raise FileNotFoundError("Сначала установите FFmpeg")
         if profile not in PROFILES:
             raise ValueError(profile)
+        if encoder not in ENCODERS:
+            raise ValueError(encoder)
+        self.preference = encoder
+        self.encoder = None
         self.profile = profile
         self.hdr = hdr
         self.seconds = seconds
@@ -288,6 +336,9 @@ class Replay:
             plain(self.clips).mkdir(parents=True, exist_ok=True)
             if shutil.disk_usage(self.clips).free < self.seconds * (PROFILES[self.profile][3] + 1) * 300_000 + 100_000_000:
                 raise OSError("Недостаточно места для буфера и клипа")
+            self.encoder = select_encoder(self.exe, self.preference, self.profile, self.stop_event)
+            if self.stop_event.is_set():
+                return
             with tempfile.TemporaryDirectory(dir=self.clips, prefix=".nexa-ring-") as tmp:
                 ring = Path(tmp)
                 audio = Loopback()
@@ -310,7 +361,7 @@ class Replay:
         screen = metrics(0), metrics(1)
         args = capture_args(self.exe, audio.rate, audio.channels,
                             screen == PROFILES[self.profile][:2], self.profile, self.hdr,
-                            screen[0] * 9 == screen[1] * 16)
+                            screen[0] * 9 == screen[1] * 16, self.encoder)
         source = None
         if self.hdr:
             cmd = hdr_source(self.exe, PROFILES[self.profile][2], audio_args=pcm_input(audio.rate, audio.channels))
@@ -337,7 +388,7 @@ class Replay:
                 if proc.poll() is not None or (source and source.poll() is not None) or not worker.is_alive():
                     log.seek(0)
                     detail = log.read().decode("utf-8", "replace").strip()[-650:]
-                    raise RuntimeError(detail or "Запись прервана. Проверьте драйвер NVIDIA и звук")
+                    raise RuntimeError(detail or "Запись прервана. Проверьте видеодрайвер и звук")
                 with self.lock:
                     self.ring = ring
                     segments = sorted(ring.glob("*.ts"))

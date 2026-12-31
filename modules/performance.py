@@ -30,7 +30,7 @@ def frame_stats(samples):
             "ms": round(average, 2), "stalls": sum(v >= 50 for v in values), "frames": len(values)}
 
 
-def gpu_stats():
+def _nvidia_stats():
     nvidia = Path(os.environ["SystemRoot"]) / "System32/nvidia-smi.exe"
     try:
         result = subprocess.run([str(nvidia), "--id=0",
@@ -44,9 +44,37 @@ def gpu_stats():
         return {}
 
 
+def gpu_stats():
+    hardware = Hardware()
+    try:
+        return hardware.gpu()
+    finally:
+        hardware.close()
+
+
 class Hardware:
     def __init__(self):
         self.last = None
+        self.radeon = None
+        self.nvidia_seen = False
+
+    def gpu(self):
+        # Never mix readings from different adapters in one session.
+        if self.radeon is not None and self.radeon.index is not None:
+            return self.radeon.sample()
+        sample = _nvidia_stats()
+        if sample:
+            self.nvidia_seen = True
+        if not self.nvidia_seen and self.radeon is None:
+            from .amd_metrics import Radeon
+            self.radeon = Radeon()
+            return self.radeon.sample()
+        return sample
+
+    def close(self):
+        if self.radeon is not None:
+            self.radeon.close()
+            self.radeon = None
 
     def sample(self):
         now = time.monotonic()
@@ -66,7 +94,7 @@ class Hardware:
                 self.last = disk, now
         except OSError:
             pass
-        return data | gpu_stats()
+        return data | self.gpu()
 
 
 # These are concurrent readings for the whole PC, not proof of the cause.
@@ -234,6 +262,12 @@ class FrameMonitor:
 
     def _sample(self, proc):
         hardware = Hardware()
+        try:
+            self._sample_frames(proc, hardware)
+        finally:
+            hardware.close()
+
+    def _sample_frames(self, proc, hardware):
         chain = snapshot = None
         values, sensors = [], []
         last_frame = time.monotonic()

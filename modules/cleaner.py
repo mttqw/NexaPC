@@ -10,6 +10,7 @@ GROUPS = {
     "temp": ("Временные файлы", "%TEMP%"),
     "windows": ("Системный кэш", r"C:\Windows\Temp"),
     "nvidia": ("Шейдеры NVIDIA", "DXCache, GLCache"),
+    "amd": ("Шейдеры AMD", "DxCache, DxcCache, GLCache, VkCache"),
     "browser": ("Браузеры", "Chrome, Edge, Yandex, Opera"),
     "bin": ("Корзина", "Только диск C:"),
 }
@@ -25,6 +26,7 @@ def caches():
     if local.drive.upper() != "C:":
         return roots
     roots["nvidia"] = [local / "NVIDIA" / kind for kind in ("DXCache", "GLCache")]
+    roots["amd"] = [local / "AMD" / kind for kind in ("DxCache", "DxcCache", "GLCache", "VkCache")]
     browsers = roots["browser"]
     for vendor in ("Google/Chrome", "Microsoft/Edge", "Yandex/YandexBrowser"):
         base = local / vendor / "User Data"
