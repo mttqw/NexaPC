@@ -9,7 +9,7 @@ import psutil
 from .cs2_gsi import Receiver, installed_token
 from .game_profiles import CLIENTS, discover
 from .fps_overlay import CORNERS
-from .performance import FrameMonitor
+from .performance import FrameMonitor, MISSING
 from .rust_monitor import RustWatch
 
 
@@ -299,7 +299,10 @@ class Sessions:
     def on_error(self, kind, monitor, message):
         if self.monitors.get(kind) is monitor:
             self.stop_monitor(kind)
-            self.app.error(message)
+            if message == MISSING and hasattr(self.app, "offer_presentmon"):
+                self.app.offer_presentmon(kind, monitor)
+            else:
+                self.app.error(message)
 
     def on_saved(self, kind, result):
         self.app.note(f"Замер сохранён   •   {result['fps']} FPS   •   1% low {result['low']}", notify=True)

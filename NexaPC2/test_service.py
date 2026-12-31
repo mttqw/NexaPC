@@ -585,3 +585,57 @@ def test_overlay_settings_and_session(service, monkeypatch):
     sessions.toggle_overlay(123)
     assert not m.overlay.corner and sessions.monitors["cs2"] is m and m.measure.is_set()
     service.render()
+
+def test_presentmon_offer_and_retry(service, monkeypatch):
+    from unittest.mock import Mock
+    from panels import overlay
+    page = service.page(12)
+    service.select(12)
+    monkeypatch.setattr(overlay.performance, "presentmon_ready", lambda: False)
+    ask = Mock(return_value=False)
+    monkeypatch.setattr(overlay.messagebox, "askyesno",ask)
+    service.job = Mock()
+    page.check_install()
+    page.check_install()
+    ask.assert_called_once()
+    assert page.setup.visible and not page.bar.visible
+    service.job.assert_not_called()
+    page.install()
+    assert page.bar.visible and page.install_btn.cget("state") == "disabled"
+    page.reset_install()
+    assert page.install_btn.cget("state") == "normal"
+    service.sessions.start_monitor = Mock()
+    service.sessions.pids["cs2"] = 10
+    page.pending.update(cs2=(10,True,False),rust=(14,False,False))
+    page.installed(None)
+    service.sessions.start_monitor.assert_called_once_with("cs2",measure=True,overlay_only=False)
+    assert not page.setup.visible
+
+
+def test_presentmon_download(service,tmp_path,monkeypatch):
+    import io, hashlib
+    from modules import performance, updates
+    target = tmp_path/"bin"/"PresentMon.exe"
+    target.parent.mkdir()
+    target.write_bytes(b"old")
+    monkeypatch.setattr(performance,"PRESENTMON",target)
+    payload = b"MZ"+bytes(421310)
+    monkeypatch.setattr(updates,"fetch",lambda url:io.BytesIO(payload))
+    with pytest.raises(RuntimeError):
+        performance.install_presentmon(lambda _:None)
+    assert target.read_bytes() == b"old" and list(target.parent.iterdir()) == [target]
+    monkeypatch.setattr(performance,"DIGEST",hashlib.sha256(payload).hexdigest())
+    progress = []
+    performance.install_presentmon(progress.append)
+    assert progress[-1] == 100 and performance.presentmon_ready()
+    monkeypatch.setattr(updates,"fetch",lambda url:pytest.fail("duplicate download"))
+    performance.install_presentmon(progress.append)
+
+
+def test_shortcut_and_pin_routes(service,monkeypatch):
+    from unittest.mock import Mock
+    monkeypatch.setattr(service,"isolated",False)
+    service.job = Mock()
+    for name in ("shortcut","pin"):
+        service.command(dict(op=name))
+        assert service.job.call_args.args[0]==name

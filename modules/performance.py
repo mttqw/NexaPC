@@ -21,6 +21,35 @@ DIGEST = "364e5d98d4d134bd54dd25c22ed2ca2f4883f8bc3ed6502bee0c151e3436d30c"
 FLAGS = subprocess.CREATE_NO_WINDOW
 
 
+MISSING = "Для мониторинга FPS нужен PresentMon. Откройте раздел «Оверлей» для установки."
+
+
+def presentmon_ready():
+    try:
+        return PRESENTMON.is_file() and sha(PRESENTMON) == DIGEST
+    except OSError:
+        return False
+
+
+def install_presentmon(progress):
+    from .common import plain
+    from .updates import download
+    path = plain(PRESENTMON)
+    if presentmon_ready():
+        return
+    path.parent.mkdir(exist_ok=True, parents=True)
+    info = dict(url="https://github.com/GameTechDev/PresentMon/releases/download/v2.3.1/PresentMon-2.3.1-x64.exe",
+                size=421312, digest=DIGEST)
+    try:
+        staged = download(info, path.parent, progress)
+    except (ValueError, OSError) as exc:
+        raise RuntimeError("Не удалось скачать или проверить PresentMon. Повторите установку.") from exc
+    try:
+        staged.replace(plain(path))
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def frame_stats(samples):
     values = sorted(x for x in samples if math.isfinite(x) and x > 0)
     if not values:
@@ -241,8 +270,8 @@ class FrameMonitor:
 
     def run(self):
         try:
-            if not PRESENTMON.is_file() or sha(PRESENTMON) != DIGEST:
-                raise RuntimeError("Проверьте bin/PresentMon.exe версии 2.3.1 x64")
+            if not presentmon_ready():
+                raise RuntimeError(MISSING)
             self._capture()
         except Exception as exc:
             if not self.stopping.is_set():

@@ -566,6 +566,18 @@ class Service:
 
     def update_metrics(self,disks,ram,cpu,usage): send(english=language.english,disks=disks,ram=ram,cpu=cpu,nexa=usage)
 
+    def offer_presentmon(self, kind, monitor):
+        from modules.performance import MISSING
+        page = self.page(12)
+        if kind != "manual":
+            page.pending[kind] = (monitor.pid, monitor.measure.is_set(), monitor.overlay_only)
+        if "presentmon" in self.jobs:
+            return
+        if self.hidden or self.current not in (4, 5, 6, 11, 12):
+            self.error(MISSING)
+        else:
+            page.offer()
+
     def select(self,i):
         if not -1 <= i < len(PAGES): return
         if i in (2,4): self.sync_pointer()

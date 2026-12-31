@@ -1,4 +1,5 @@
-from tkinter import BooleanVar
+from tkinter import BooleanVar, messagebox
+from modules import performance
 import theme as t
 from modules.fps_overlay import FIELDS, POSITIONS
 from modules.tray_hotkeys import overlay_key, check_conflict
@@ -14,6 +15,8 @@ class OverlayPage(Page):
     def __init__(self, app):
         super().__init__(app)
         self.capturing = False
+        self.pending = {}
+        self.offered = False
         card, header = self.card("Показать в активной игре", "pulse")
         row = self.row(card, 1, col=0)
         self.hotkey = t.label(row, overlay_key(app.settings).upper(), bold=True)
@@ -24,6 +27,16 @@ class OverlayPage(Page):
         self.position.set(next((k for k,v in POSITIONS.items() if v == app.settings.get("overlay_corner")), "Слева сверху"))
         self.position.grid(row=0, column=2)
         self.hint(card, 2, "Нажмите в игре для показа или скрытия. Используйте оконный режим без рамки.")
+        self.setup = self.row(card, 3)
+        t.label(self.setup, "Для счётчика FPS нужен PresentMon 2.3.1", "small", t.MUTED).grid(
+            row=0, column=0, sticky="w")
+        self.install_btn = t.button(self.setup, "Установить PresentMon", self.install,
+                                    "outline", "download", width=220)
+        self.install_btn.grid(row=0, column=1)
+        self.bar = t.progress(self.setup)
+        self.bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.bar.grid_remove()
+        self.setup.grid_remove()
         card, header = self.card("Показатели", "monitor")
         self.flags = {}
         names = ["FPS", "Время кадра", "Задержка вывода", "Пинг 1.1.1.1", "Температура GPU",
@@ -43,7 +56,54 @@ class OverlayPage(Page):
             row.grid_columnconfigure(i, weight=1, uniform="game")
             var = self.games[kind] = BooleanVar(value=bool(app.settings.get(kind+"_overlay")))
             self.check(row, i, name, var, lambda k=kind:self.auto(k), 143)
-        self.hint(card, 2, "Для других игр используйте горячую клавишу. Требуется bin/PresentMon.exe 2.3.1 x64.")
+        self.hint(card, 2, "Для других игр используйте горячую клавишу.")
+
+    def opened(self):
+        if not self.app.isolated:
+            self.after(150, self.check_install)
+
+    def check_install(self):
+        if self.app.current != 12 or self.app.hidden or "presentmon" in self.app.jobs:
+            return
+        if performance.presentmon_ready():
+            self.setup.grid_remove()
+        else:
+            self.offer()
+
+    def offer(self):
+        self.setup.grid()
+        if self.offered and self.app.current == 12:
+            return
+        self.offered = True
+        if messagebox.askyesno("Установить PresentMon?",
+                "Скачать PresentMon 2.3.1 x64 с GitHub (411 КБ)? После проверки SHA-256 установим его в bin. Старая версия будет заменена.",
+                parent=self.app):
+            self.install()
+
+    def install(self):
+        if "presentmon" in self.app.jobs:
+            return
+        self.install_btn.configure(state="disabled")
+        self.bar.set(0)
+        self.bar.grid()
+        def progress(pct):
+            self.app.call(self.bar.set, pct/100)
+        self.app.job("presentmon", "Установка PresentMon…",
+                     lambda: performance.install_presentmon(progress), self.installed, self.reset_install)
+
+    def reset_install(self):
+        self.bar.grid_remove()
+        self.install_btn.configure(state="normal")
+
+    def installed(self, _):
+        self.reset_install()
+        self.setup.grid_remove()
+        self.app.note("PresentMon установлен")
+        sessions = self.app.sessions
+        pending, self.pending = self.pending, {}
+        for kind, (pid, measure, overlay_only) in pending.items():
+            if sessions.pids.get(kind) == pid and (not overlay_only or sessions.option(kind, "overlay")):
+                sessions.start_monitor(kind, measure=measure, overlay_only=overlay_only)
 
     def hint(self, card, index, text):
         t.label(card, text, "small", t.MUTED, wraplength=650, justify="left").grid(

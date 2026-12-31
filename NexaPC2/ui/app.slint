@@ -38,9 +38,9 @@ component SmallButton inherits Rectangle {
     border-color:Theme.edge; border-width:outline ? 1px : 0px;
     background:action.has-hover ? (danger ? #dc2626 : Theme.over) : (outline ? Theme.card : transparent);
     animate background {duration:105ms;}
-    Glyph {x:root.title=="" ? (root.width - self.width)/2 : 12px; width:16px; name:root.glyph;
+    if root.glyph!="": Glyph {x:root.title=="" ? (root.width - self.width)/2 : 12px; width:16px; name:root.glyph;
         colorize:root.danger && action.has-hover ? white : Theme.ink;}
-    if root.title!="": Label {x:36px; width:root.width - 41px; font-size:12px; font-weight:600; text:root.title;}
+    if root.title!="": Label {x:root.glyph=="" ? 0px : 36px; width:root.glyph=="" ? root.width : root.width - 41px; horizontal-alignment:root.glyph=="" ? center : left; font-size:12px; font-weight:600; text:root.title;}
     action:=Tap {clicked=>{root.hit();}}
 }
 component Banner inherits Rectangle {
@@ -527,7 +527,12 @@ export component MainWindow inherits Window {
                 Label { x:38px; text:(Theme.ukrainian ? "Автозапуск у треї" : Theme.english ? "Start in tray" : "Автозапуск в трее"); color:Theme.soft; font-size:12px; }
                 Tap { clicked => { root.route("auto",0,""); } }
             }
-            SmallButton { x:0; y:foot.height - 30px; width:parent.width; height:30px; title:Theme.ukrainian ? "Закріпити в меню «Пуск»" : Theme.english ? "Pin to Start" : "Закрепить в Пуск"; glyph:"plus"; hit=> {root.route("pin",0,"");} }
+            SmallButton { x:0; y:foot.height - 30px; width:parent.width - 66px; height:30px;
+                title:Theme.ukrainian ? "Робочий стіл" : Theme.english ? "Desktop" : "Рабочий стол";
+                glyph:"plus"; hit=> {root.route("shortcut",0,"");} }
+            SmallButton { x:parent.width - 60px; y:foot.height - 30px; width:60px; height:30px;
+                title:Theme.ukrainian ? "Пуск" : Theme.english ? "Start" : "Пуск";
+                hit=> {root.route("pin",0,"");} }
         }
     }
 

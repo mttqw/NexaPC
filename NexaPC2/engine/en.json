@@ -1,4 +1,13 @@
 {
+  "Для других игр используйте горячую клавишу.": "For other games, use the hotkey.",
+  "Для счётчика FPS нужен PresentMon 2.3.1": "The FPS counter requires PresentMon 2.3.1",
+  "Установить PresentMon": "Install PresentMon",
+  "Установить PresentMon?": "Install PresentMon?",
+  "Скачать PresentMon 2.3.1 x64 с GitHub (411 КБ)? После проверки SHA-256 установим его в bin. Старая версия будет заменена.": "Download PresentMon 2.3.1 x64 from GitHub (411 KB)? After SHA-256 verification, the file will replace any previous version in bin.",
+  "Для мониторинга FPS нужен PresentMon. Откройте раздел «Оверлей» для установки.": "FPS monitoring requires PresentMon. Open Overlay to install it.",
+  "Не удалось скачать или проверить PresentMon. Повторите установку.": "Could not download or verify PresentMon. Try again.",
+  "Установка PresentMon…": "Installing PresentMon…",
+  "PresentMon установлен": "PresentMon installed",
   "ОЗУ": "RAM",
   "Показать в активной игре": "Show in the active game",
   "Нажмите в игре для показа или скрытия. Используйте оконный режим без рамки.": "Press in-game to show or hide the overlay. Use borderless windowed mode.",
