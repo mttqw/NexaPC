@@ -8,6 +8,7 @@ import psutil
 
 from .cs2_gsi import Receiver, installed_token
 from .game_profiles import CLIENTS, discover
+from .fps_overlay import CORNERS
 from .performance import FrameMonitor
 from .rust_monitor import RustWatch
 
@@ -152,6 +153,12 @@ class Sessions:
             if previous.get(key) != running[key]:
                 if self.option(key, "measure"):
                     self.pending_measure.add(key)
+                manual = self.monitors.get("manual")
+                if manual and manual.pid == running[key]:
+                    self.stop_monitor("manual")
+                    self.start_monitor(key, overlay_only=True)
+                elif self.option(key, "overlay"):
+                    self.start_monitor(key, overlay_only=True)
         self.sync_replay()
         self.boost_sync()
         # Wait for the profile before recording the first frames of an auto test.
@@ -202,29 +209,78 @@ class Sessions:
         self.suppressed.update(self.pids)
         self.auto_owner = None
 
-    def start_monitor(self, kind, measure=False):
-        if kind not in self.pids:
+    def corner(self):
+        value = self.app.settings.get("overlay_corner", "tl")
+        return value if value in CORNERS else "tl"
+
+    def update_overlays(self):
+        for monitor in self.monitors.values():
+            monitor.overlay.fields = tuple(self.app.settings.get("overlay_fields", ["fps"]))
+            if monitor.overlay.corner:
+                monitor.overlay.set_corner(self.corner())
+
+    def toggle_overlay(self, pid):
+        if not pid:
+            return
+        kind = next((k for k,v in self.pids.items() if v == pid), "manual")
+        current = next((k for k,m in self.monitors.items() if m.pid == pid), None)
+        if current:
+            monitor = self.monitors[current]
+            if monitor.overlay.corner and monitor.overlay_only:
+                self.stop_monitor(current)
+            else:
+                monitor.overlay.set_corner("" if monitor.overlay.corner else self.corner())
+            return
+        if kind == "manual" and kind in self.monitors:
+            self.stop_monitor(kind)
+        self.start_monitor(kind, overlay_only=True, pid=pid)
+
+    def set_overlay(self, kind, corner):
+        self.app.persist(**{kind + "_overlay": corner})
+        monitor = self.monitors.get(kind)
+        if monitor:
+            if not corner and monitor.overlay_only:
+                self.stop_monitor(kind)
+            else:
+                monitor.overlay.set_corner(self.corner() if corner else "")
+        elif corner and kind in self.pids:
+            self.start_monitor(kind, overlay_only=True)
+
+    def start_monitor(self, kind, measure=False, overlay_only=False, pid=None):
+        if not pid and kind not in self.pids:
             self.app.note("Запустите игру и дождитесь появления её статуса")
             return
         if measure:
             self.pending_measure.discard(kind)
         existing = self.monitors.get(kind)
         if existing:
+            if not overlay_only:
+                existing.overlay_only = False
             if measure:
                 existing.measure.set()
             return
         monitor = FrameMonitor(
-            self.pids[kind], kind, self.folder,
+            pid or self.pids[kind], kind, self.folder,
             lambda data: self.app.call(self.on_sample, kind, monitor, data),
             lambda result: self.app.call(self.on_saved, kind, result),
             lambda error: self.app.call(self.on_error, kind, monitor, error),
             mode=lambda: self.boost_snapshot(kind))
         if measure:
             monitor.measure.set()
+        monitor.overlay_only = overlay_only
+        monitor.overlay.fields = tuple(self.app.settings.get("overlay_fields", ["fps"]))
+        if overlay_only or self.option(kind, "overlay"):
+            monitor.overlay.set_corner(self.corner())
+        if kind == "manual":
+            monitor.finished = lambda: self.app.call(self.manual_finished, monitor)
         self.monitors[kind] = monitor
         monitor.start()
         if kind in self.views:
             self.views[kind].status()
+
+    def manual_finished(self, monitor):
+        if self.monitors.get("manual") is monitor:
+            self.stop_monitor("manual")
 
     def stop_monitor(self, kind):
         monitor = self.monitors.pop(kind, None)

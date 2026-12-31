@@ -529,3 +529,59 @@ def test_replay_games_equal_spacing(service, width):
     assert max(steps) - min(steps) <= 1
     assert games[0]["w"] >= 140
     assert games[-1]["x"] + games[-1]["w"] <= width
+
+def test_overlay_shortcut_collision_and_capture(service, monkeypatch):
+    from unittest.mock import Mock
+    from modules import tray_hotkeys
+    service.select(12)
+    page = service.page(12)
+    service.tray = Mock()
+    service.error = Mock()
+    page.finish_key("alt+f10")
+    assert "совпадают" in service.error.call_args.args[0]
+    assert "overlay_key" not in service.settings
+    service.tray.bind.assert_not_called()
+    pressed = {120}
+    monkeypatch.setattr(tray_hotkeys.ct.windll.user32,"GetAsyncKeyState",lambda key:32768 if key in pressed else 0)
+    page.bind_key()
+    page.read_key()
+    assert page.pending_key == "f9"
+    pressed.clear()
+    page.read_key()
+    assert service.settings["overlay_key"] == "f9"
+    service.page(3).finish_key("f9")
+    assert service.error.call_count == 2
+    assert "hotkey" not in service.settings
+    service.tray.bind.assert_called_once_with("overlay","f9")
+    with pytest.raises(ValueError,match="совпадают"):
+        tray_hotkeys.check_conflict("shift+ctrl+f7","ctrl+shift+f7")
+
+
+def test_overlay_settings_and_session(service, monkeypatch):
+    from unittest.mock import Mock
+    from modules.performance import FrameMonitor
+    from modules.fps_overlay import Overlay
+    monkeypatch.setattr(FrameMonitor,"start",lambda m:None)
+    monkeypatch.setattr(Overlay,"set_corner",lambda o,c:setattr(o,"corner",c))
+    service.job = Mock()
+    service.select(12)
+    page = service.page(12)
+    page.position.interact("Справа снизу")
+    page.flags["ms"].set(True)
+    page.choose("ms")
+    sessions = service.sessions
+    sessions.toggle_overlay(456)
+    m = sessions.monitors["manual"]
+    assert m.pid == 456 and m.overlay_only and m.overlay.corner == "br"
+    assert m.overlay.fields == ("fps","ms")
+    assert not sessions.pids
+    sessions.toggle_overlay(456)
+    assert not sessions.monitors
+    sessions.pids["cs2"] = 123
+    sessions.set_overlay("cs2",True)
+    m = sessions.monitors["cs2"]
+    assert m.overlay_only
+    sessions.start_monitor("cs2",measure=True)
+    sessions.toggle_overlay(123)
+    assert not m.overlay.corner and sessions.monitors["cs2"] is m and m.measure.is_set()
+    service.render()

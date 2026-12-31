@@ -13,6 +13,7 @@ from pathlib import Path
 
 import psutil
 
+from .fps_overlay import Overlay
 from .common import BIN, read_json, save_json, sha
 
 PRESENTMON = BIN / "PresentMon.exe"
@@ -199,12 +200,16 @@ def parse_frame(row):
 class FrameMonitor:
     """A session follows a single PID. Only this session is stopped on exit."""
     def __init__(self, pid, kind, folder, update, saved, failed, *, mode=lambda: (None, 0)):
+        self.overlay = Overlay(pid)
+        self.overlay_only = False
+        self.finished = None
         self.mode = mode
         self.pid, self.kind, self.folder = pid, kind, folder
         self.update, self.saved, self.failed = update, saved, failed
         self.session = "NexaPC-" + uuid.uuid4().hex
         self.stopping = threading.Event()
         self.measure = threading.Event()
+        self.delays = deque(maxlen=20000)
         self.frames = deque(maxlen=20000)
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self.run, daemon=True, name="Nexa-PresentMon")
@@ -214,6 +219,7 @@ class FrameMonitor:
 
     def close(self):
         self.stopping.set()
+        self.overlay.close()
         if self.thread.is_alive():
             self.thread.join(timeout=10)
 
@@ -225,6 +231,13 @@ class FrameMonitor:
             if frame:
                 with self.lock:
                     self.frames.append(frame)
+                    if "latency" in self.overlay.fields:
+                        try:
+                            delay = float(row.get("DisplayLatency", row.get("MsUntilDisplayed")))
+                            if math.isfinite(delay) and delay >= 0:
+                                self.delays.append((frame[0], delay))
+                        except (TypeError, ValueError):
+                            pass
 
     def run(self):
         try:
@@ -234,10 +247,14 @@ class FrameMonitor:
         except Exception as exc:
             if not self.stopping.is_set():
                 self.failed(str(exc))
+        finally:
+            self.overlay.close()
+            if self.finished:
+                self.finished()
 
     def _capture(self):
         args = [str(PRESENTMON), "--process_id", str(self.pid), "--output_stdout",
-                "--no_console_stats", "--no_track_input", "--terminate_on_proc_exit",
+                "--v1_metrics", "--no_track_gpu", "--no_console_stats", "--no_track_input", "--terminate_on_proc_exit",
                 "--session_name", self.session]
         proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, encoding="utf-8",
@@ -280,9 +297,25 @@ class FrameMonitor:
             with self.lock:
                 batch = list(self.frames)
                 self.frames.clear()
+                delays = list(self.delays)
+                self.delays.clear()
             groups = defaultdict(list)
             for address, timestamp, ms in batch:
                 groups[address].append((timestamp, ms))
+            if self.overlay.corner:
+                dominant = max(groups, key=lambda k: len(groups[k]), default=None)
+                points = groups.get(dominant, [])
+                total = sum(ms for _, ms in points)
+                frame = {}
+                if total:
+                    frame = dict(fps=round(1000*len(points)/total), ms=round(total/len(points), 1))
+                    displayed = [ms for address, ms in delays if address == dominant]
+                    if displayed:
+                        frame["latency"] = round(statistics.fmean(displayed), 1)
+                self.overlay.frame = frame
+            if self.overlay_only and not self.measure.is_set():
+                last_frame = time.monotonic()
+                continue
             sample = hardware.sample()
             prior, last_mode = last_mode, self.mode()
             if groups:

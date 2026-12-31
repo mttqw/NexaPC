@@ -38,3 +38,5 @@ HELP=[
 [("FPS estimates","Choose your components or detect them locally. These rough ranges use aggregate scores and estimated game profiles. They are not benchmarks. Maps, drivers and memory can change results.")]]
 
 HELP.append([("PUBG","Choose the PUBG folder containing TslGame. Measure the same training route for 30 seconds with boost on and off. Compare 1% lows. INI backups are stored outside the game.")])
+
+HELP.append([("Overlay","Press the shortcut in a game to show or hide metrics. Use borderless windowed mode.")])

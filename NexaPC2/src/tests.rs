@@ -216,7 +216,7 @@ fn title_drag_and_reveal() {
         } else {
             7
         };
-        for (i, page) in [first, 10, 9].into_iter().enumerate() {
+        for (i, page) in [first, 10, 9, 12].into_iter().enumerate() {
             let path = Path::new(&folder).join(format!("section{page}.json"));
             if !path.exists() {
                 continue;
@@ -276,8 +276,8 @@ fn title_drag_and_reveal() {
         ui.set_controls(Default::default());
         ui.set_alert_shown(true);
         wheel(120.);
-        frame(3300);
-        frame(3600);
+        frame(3800);
+        frame(4100);
     }
     frame(4600);
     assert!(!ui.get_alert_shown());

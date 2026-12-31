@@ -247,10 +247,17 @@ class GamePage(Page):
         self.status()
 
     def toggle_monitor(self):
-        if self.kind in self.service.monitors:
-            self.service.stop_monitor(self.kind)
+        monitor = self.service.monitors.get(self.kind)
+        if monitor and not monitor.overlay_only:
+            if monitor.overlay.corner:
+                monitor.measure.clear()
+                monitor.overlay_only = True
+                self.service.samples.pop(self.kind, None)
+            else:
+                self.service.stop_monitor(self.kind)
         else:
             self.service.start_monitor(self.kind)
+        self.status()
 
     def measure_now(self):
         self.service.start_monitor(self.kind, measure=True)
@@ -263,6 +270,8 @@ class GamePage(Page):
     def status(self):
         running = self.kind in self.service.pids
         monitor = self.service.monitors.get(self.kind)
+        if monitor and monitor.overlay_only:
+            monitor = None
         measuring = monitor and monitor.measure.is_set()
         data = self.service.samples.get(self.kind, {})
         priority_only = self.options["priority_only"].get()

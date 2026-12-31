@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 import ctypes
 from tkinter import messagebox, BooleanVar, filedialog
-from modules.tray_hotkeys import pressed_shortcut, KEYS
+from modules.tray_hotkeys import pressed_shortcut, KEYS, check_conflict, overlay_key
 
 import theme as t
 from modules import clipper
@@ -241,7 +241,7 @@ class ClipsPage(Page):
 
     def read_key(self):
         hwnd = getattr(t, "window", None)
-        if (self.app.current != 3 or time.monotonic() >= self.until or
+        if (self.app.current != getattr(self, "capture_index", 3) or time.monotonic() >= self.until or
                 (hwnd and ctypes.windll.user32.GetForegroundWindow() != hwnd)):
             return self.finish_key("cancel")
         if self.pending_key:
@@ -262,6 +262,7 @@ class ClipsPage(Page):
         self.change.configure(text="Задать")
         try:
             if key != "cancel":
+                check_conflict(key, overlay_key(self.app.settings))
                 self.app.tray.bind("save", key)
                 self.app.persist(hotkey=key)
                 self.app.note("Сохранение повтора — " + key.upper(), notify=True)

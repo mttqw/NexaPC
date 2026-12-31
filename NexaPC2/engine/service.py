@@ -39,8 +39,10 @@ from panels.gta import GTAPage
 from panels.compare import ComparePage
 from panels.fps import FPSPage
 from panels.pubg import PUBGPage
+from panels.overlay import OverlayPage
+from modules.tray_hotkeys import overlay_key
 
-PAGES = [Storage, ModPage, BoostPage, ClipsPage, CS2Page, TanksPage, RustPage, GitHubPage, GTAPage, ComparePage, FPSPage, PUBGPage]
+PAGES = [Storage, ModPage, BoostPage, ClipsPage, CS2Page, TanksPage, RustPage, GitHubPage, GTAPage, ComparePage, FPSPage, PUBGPage, OverlayPage]
 
 def send(**payload):
     try:
@@ -105,7 +107,7 @@ class Service:
             self.sessions.start()
             self.after(10000,self.periodic_update)
             self.page(3).refresh()
-            self.tray.start(self.settings.get("hotkey","alt+f10"))
+            self.tray.start(self.settings.get("hotkey","alt+f10"), overlay_key(self.settings))
             self.job("startup","Проверка автозапуска…",windows_startup.enabled,self.set_auto)
             if self.booster.active:
                 self.after(100,lambda:self.toggle_boost(restore=True))
@@ -580,6 +582,8 @@ class Service:
 
     def action(self,action,message=""):
         if self.exiting: return
+        if action in ("save","overlay","boost") and (self.page(3).capturing or self.page(12).capturing):
+            return
         if action == "tray-panel":
             send(event="tray-panel",x=message[0],y=message[1],
                  **self.tray_summary(),recording=self.replay.active)
@@ -593,6 +597,10 @@ class Service:
             else: self.quit_app()
         elif action == "exit": self.quit_app()
         elif action == "boost": self.toggle_boost()
+        elif action == "overlay":
+            from modules.fps_overlay import foreground_pid
+            if not self.page(3).capturing:
+                self.sessions.toggle_overlay(foreground_pid())
         elif action == "save":
             if not self.page(3).capturing and (self.replay.active or "+" in self.settings.get("hotkey", "alt+f10")):
                 self.page(3).save()

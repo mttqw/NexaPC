@@ -23,6 +23,21 @@ def shortcut(key):
     return sum(MODS[m][0] for m in mods), KEYS[name]
 
 
+def check_conflict(key, other):
+    if shortcut(key) == shortcut(other):
+        raise ValueError("Горячие клавиши клиппера и оверлея совпадают. Измените одну из них.")
+
+
+def overlay_key(settings):
+    key = settings.get("overlay_key", "ctrl+shift+f9")
+    try:
+        check_conflict(key, settings.get("hotkey", "alt+f10"))
+    except ValueError:
+        return next(k for k in ("ctrl+shift+f9", "ctrl+shift+f8")
+                    if shortcut(k) != shortcut(settings.get("hotkey", "alt+f10")))
+    return key
+
+
 def pressed_shortcut():
     down = lambda vk: ct.windll.user32.GetAsyncKeyState(vk) & 0x8000
     if down(27):
@@ -98,12 +113,12 @@ class Tray:
             self.icon.open_panel = lambda position: post("tray-panel", position)
 
     def bind(self, action, key):
-        if not key.strip() or len(key) > 48 or (action != "save" and "+" not in key) or "," in key:
+        if not key.strip() or len(key) > 48 or (action not in ("save","overlay") and "+" not in key) or "," in key:
             raise ValueError("Нужно сочетание клавиш, например Alt+F10")
         native = isinstance(self.icon, PanelIcon)
-        if action == "save":
+        if action in ("save","overlay"):
             mods, vk = shortcut(key)
-            if native and (mods or (112 <= vk <= 135 and vk != 123)):
+            if native and action == "save" and (mods or (112 <= vk <= 135 and vk != 123)):
                 self.icon.register_save(key)
                 if action in self.bindings:
                     keyboard.remove_hotkey(self.bindings.pop(action))
@@ -128,7 +143,7 @@ class Tray:
         if not any(ct.windll.user32.GetAsyncKeyState(key) & 0x8000 for key in (16, 17, 18, 91, 92)):
             self.post("snip")
 
-    def start(self, key):
+    def start(self, key, overlay="ctrl+shift+f9"):
         def setup(icon):
             icon.visible = True
             self.ready = True
@@ -136,7 +151,10 @@ class Tray:
                 self.print_hook = keyboard.on_release_key("print screen", self.print_released, suppress=False)
             except (ValueError, OSError, KeyError) as error:
                 self.post("error", f"Print Screen: {error}")
-            for event, shortcut in (("boost", "ctrl+shift+b"), ("save", key)):
+            keys = [("boost", "ctrl+shift+b"), ("save", key)]
+            if isinstance(icon, PanelIcon):
+                keys.append(("overlay", overlay))
+            for event, shortcut in keys:
                 try:
                     self.bind(event, shortcut)
                 except Exception as error:
